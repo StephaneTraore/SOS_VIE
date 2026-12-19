@@ -166,7 +166,7 @@ export default function CitizenLayout() {
           <div className="cl-foot-label">URGENCES</div>
           <div className="cl-foot-row"><Phone size={17} /> Numéro 18</div>
           <div className="cl-foot-sub">Appel gratuit, 24 h/24</div>
-          <button type="button" className="cl-logout" onClick={() => { logout(); navigate('/'); }}>
+          <button type="button" className="cl-logout" onClick={() => { logout(); navigate('/login'); }}>
             <LogOut size={15} /> Déconnexion <ArrowUpRight size={14} />
           </button>
         </div>

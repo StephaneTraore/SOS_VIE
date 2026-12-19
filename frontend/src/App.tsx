@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AlertProvider } from './context/AlertContext';
@@ -96,15 +96,18 @@ function transitionKey(pathname: string) {
   return SHELL_PREFIXES.find(p => pathname.startsWith(p)) ?? pathname;
 }
 
+/**
+ * Only the incoming page is animated. With an exit animation the old page stays mounted for a moment after
+ * logout and its <Navigate> redirects in a loop: Safari then throws ("history.replaceState() more than 100
+ * times per 10 seconds") and the screen goes blank.
+ */
 function AppRoutes() {
   const location = useLocation();
   return (
-    <AnimatePresence mode="wait">
       <motion.div
         key={transitionKey(location.pathname)}
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -4 }}
         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
       >
     <Routes location={location}>
@@ -179,7 +182,6 @@ function AppRoutes() {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
       </motion.div>
-    </AnimatePresence>
   );
 }
 

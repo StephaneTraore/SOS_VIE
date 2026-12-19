@@ -144,7 +144,7 @@ export default function DashboardLayout() {
   const theme = themeForRole(user.role);
 
   const go = (path: string) => { navigate(path); setMobileOpen(false); };
-  const handleLogout = () => { logout(); navigate('/'); };
+  const handleLogout = () => { logout(); navigate('/login'); };
 
   return (
     <div className="dl-shell">

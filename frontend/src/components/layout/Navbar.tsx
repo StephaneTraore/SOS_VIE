@@ -376,7 +376,7 @@ export default function Navbar() {
                   <button
                     onClick={() => {
                       logout();
-                      navigate('/');
+                      navigate('/login');
                       setMenuOpen(false);
                     }}
                     style={{
@@ -543,7 +543,7 @@ export default function Navbar() {
             <button
               onClick={() => {
                 logout();
-                navigate('/');
+                navigate('/login');
                 setMobileOpen(false);
               }}
               style={{
