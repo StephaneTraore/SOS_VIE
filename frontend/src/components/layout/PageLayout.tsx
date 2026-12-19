@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import Navbar from './Navbar';
+import { InShellContext } from './DashboardLayout';
 
 interface PageLayoutProps {
   children: React.ReactNode;
@@ -7,6 +8,10 @@ interface PageLayoutProps {
 }
 
 export default function PageLayout({ children, noPadding }: PageLayoutProps) {
+  const inShell = useContext(InShellContext);
+  // Inside the sidebar shell the navbar and padding are already provided.
+  if (inShell) return <>{children}</>;
+
   return (
     <div style={{ minHeight: '100vh', background: 'transparent', position: 'relative' }}>
       {/* Ambient gradient orbs */}

@@ -1,165 +1,152 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronRight, LocateFixed, LocateOff, MapPin, MapPinOff } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { useAlerts } from '../../context/AlertContext';
 import PageLayout from '../../components/layout/PageLayout';
-import { StatusBadge, PriorityBadge } from '../../components/common/StatusBadge';
-import { alertTypeIcons, priorityColors, timeAgo } from '../../utils/helpers';
-import { Alert } from '../../types';
+import { themeForRole } from '../../components/layout/DashboardLayout';
+import { useCitizenSearch } from '../../components/layout/CitizenLayout';
+import { CitizenStyles, Tag, typeIcons, INK, MUTED } from '../../components/citizen/citizenUi';
 import GoogleMap, { MapMarker } from '../../components/common/GoogleMap';
 import { getCurrentPosition } from '../../hooks/useGoogleMaps';
+import { getCoords, priorityColors, priorityLabels, timeAgo, alertTypeLabels } from '../../utils/helpers';
 
 const CONAKRY = { lat: 9.537, lng: -13.6773 };
+const GREEN = '#16a34a';
+const AMBER = '#b45309';
 
 export default function MapPage() {
+  const { user } = useAuth();
   const { alerts } = useAlerts();
-  const [selected, setSelected] = useState<Alert | null>(null);
-  const [filterType, setFilterType] = useState('active');
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
-  const [mapCenter, setMapCenter] = useState(CONAKRY);
+  const query = useCitizenSearch().trim().toLowerCase();
+  const navigate = useNavigate();
+  const [showAll, setShowAll] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [gps, setGps] = useState<'loading' | 'on' | 'off'>('loading');
+  const [userPos, setUserPos] = useState<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => {
-    getCurrentPosition(CONAKRY).then(pos => {
-      const coords = { lat: pos.lat, lng: pos.lng };
-      setUserLocation(coords);
-      if (pos.fromGPS) setMapCenter(coords);
+    getCurrentPosition(CONAKRY).then(p => {
+      setGps(p.fromGPS ? 'on' : 'off');
+      if (p.fromGPS) setUserPos({ lat: p.lat, lng: p.lng });
     });
   }, []);
 
-  const displayed = filterType === 'active'
-    ? alerts.filter(a => a.status !== 'resolved' && a.status !== 'cancelled')
-    : alerts;
+  const displayed = useMemo(() => alerts
+    .filter(a => showAll || (a.status !== 'resolved' && a.status !== 'cancelled'))
+    .filter(a => !query
+      || a.title.toLowerCase().includes(query)
+      || a.location.address.toLowerCase().includes(query)
+      || alertTypeLabels[a.type].toLowerCase().includes(query)),
+  [alerts, showAll, query]);
 
-  const markers = useMemo<MapMarker[]>(() => displayed.map(alert => ({
-    id: alert.id,
-    lat: alert.location.lat,
-    lng: alert.location.lng,
-    icon: alertTypeIcons[alert.type],
-    color: priorityColors[alert.priority],
-    title: alert.title,
-    size: selected?.id === alert.id ? 'lg' : 'md',
-    popup: (
-      <div style={{ minWidth: 200, maxWidth: 260, padding: '2px 4px 4px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', background: priorityColors[alert.priority], display: 'inline-block' }} />
-          <span style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>{alert.title}</span>
+  // Alerts without coordinates stay in the list but never get a pin
+  const markers = useMemo<MapMarker[]>(() => displayed.flatMap(a => {
+    const coords = getCoords(a.location);
+    return coords ? [{
+      id: a.id,
+      ...coords,
+      icon: '!',
+      color: priorityColors[a.priority],
+      title: a.title,
+      size: selectedId === a.id ? 'lg' as const : 'md' as const,
+      popup: (
+        <div style={{ minWidth: 160, maxWidth: 240, padding: '2px 4px 4px' }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: INK, marginBottom: 4 }}>{a.title}</div>
+          <div style={{ fontSize: 12, color: MUTED }}>{a.location.address}</div>
         </div>
-        <div style={{ fontSize: 11, color: '#475569', marginBottom: 6 }}>📍 {alert.location.address}</div>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-          <StatusBadge status={alert.status} />
-          <PriorityBadge priority={alert.priority} />
-          <span style={{ fontSize: 10, color: '#94a3b8' }}>{timeAgo(alert.createdAt)}</span>
-        </div>
-      </div>
-    ),
-  })), [displayed, selected]);
+      ),
+    }] : [];
+  }), [displayed, selectedId]);
 
-  const handleSelect = (alert: Alert) => {
-    const isSame = selected?.id === alert.id;
-    const next = isSame ? null : alert;
-    setSelected(next);
-    setSidebarOpen(false);
-    if (next) setMapCenter({ lat: next.location.lat, lng: next.location.lng });
-  };
+  if (!user) return null;
+
+  const theme = themeForRole(user.role);
+  const selected = displayed.find(a => a.id === selectedId) || null;
+  const selectedCoords = selected && getCoords(selected.location);
 
   return (
     <PageLayout noPadding>
-      <div style={{ display: 'flex', height: 'calc(100vh - 64px)', position: 'relative' }} className="page-enter">
-
-        {/* Mobile toggle button */}
-        <button className="map-toggle-btn"
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          style={{ position: 'absolute', top: 12, left: 12, zIndex: 60, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '8px 14px', fontSize: 13, fontWeight: 700, color: '#1a202c', cursor: 'pointer', alignItems: 'center', gap: 6, boxShadow: '0 2px 10px rgba(0,0,0,0.12)' }}>
-          📋 {displayed.length} alerte(s)
-        </button>
-
-        {/* Sidebar backdrop on mobile */}
-        {sidebarOpen && (
-          <div onClick={() => setSidebarOpen(false)}
-            style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 49, display: 'none' }}
-            className="show-mobile" />
-        )}
-
-        {/* Sidebar */}
-        <div className={`map-sidebar${sidebarOpen ? ' open' : ''}`}
-          style={{ width: 320, background: '#fff', borderRight: '1px solid #e2e8f0', overflow: 'auto', flexShrink: 0, zIndex: 50 }}>
-          <div style={{ padding: '18px 16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 800, color: '#1a202c' }}>🗺️ Carte des alertes</h2>
-              <button className="show-mobile" onClick={() => setSidebarOpen(false)}
-                style={{ background: '#f7fafc', border: 'none', width: 30, height: 30, borderRadius: 8, fontSize: 16, cursor: 'pointer', display: 'none', alignItems: 'center', justifyContent: 'center' }}>
-                ✕
+      <CitizenStyles theme={theme} />
+      <div className="nf-page">
+        {/* Title */}
+        <div className="cz-head" style={{ flexShrink: 0, marginBottom: 20 }}>
+          <div>
+            <div className="cz-title"><h1>Carte des alertes</h1></div>
+            <div style={{ fontSize: 13, color: MUTED, marginTop: 6 }}>
+              {displayed.length} alerte{displayed.length > 1 ? 's' : ''} · {markers.length} sur la carte
+            </div>
+          </div>
+          <div className="ca-opts" style={{ width: 240 }}>
+            {[{ val: false, label: 'Actives' }, { val: true, label: 'Toutes' }].map(({ val, label }) => (
+              <button key={label} type="button" aria-pressed={showAll === val} className={`ca-opt${showAll === val ? ' is-on' : ''}`}
+                style={{ '--c': theme.primary, height: 40 } as React.CSSProperties} onClick={() => setShowAll(val)}>
+                {label}
               </button>
-            </div>
-            <p style={{ fontSize: 12, color: '#718096', marginBottom: 14 }}>Conakry — {displayed.length} alerte(s)</p>
-
-            <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
-              {[{ v: 'active', l: 'Actives' }, { v: 'all', l: 'Toutes' }].map(f => (
-                <button key={f.v} onClick={() => setFilterType(f.v)}
-                  style={{ flex: 1, padding: '7px', border: `1.5px solid ${filterType === f.v ? '#0096C7' : '#e2e8f0'}`, borderRadius: 8, background: filterType === f.v ? '#e0f7fa' : '#fff', color: filterType === f.v ? '#0096C7' : '#718096', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-                  {f.l}
-                </button>
-              ))}
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-              {displayed.map(alert => {
-                const isSelected = selected?.id === alert.id;
-                return (
-                  <div key={alert.id} onClick={() => handleSelect(alert)}
-                    style={{ padding: '11px 12px', border: `1.5px solid ${isSelected ? '#0096C7' : '#e2e8f0'}`, borderRadius: 9, cursor: 'pointer', background: isSelected ? '#e0f7fa' : '#fafafa', transition: 'all 0.15s' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 5 }}>
-                      <span style={{ width: 7, height: 7, borderRadius: '50%', background: priorityColors[alert.priority], flexShrink: 0, display: 'inline-block' }} />
-                      <span style={{ fontSize: 14 }}>{alertTypeIcons[alert.type]}</span>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: '#1a202c', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{alert.title}</span>
-                    </div>
-                    <div style={{ fontSize: 11, color: '#718096', marginBottom: 5 }}>📍 {alert.location.address}</div>
-                    <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
-                      <StatusBadge status={alert.status} />
-                      <span style={{ fontSize: 10, color: '#a0aec0' }}>{timeAgo(alert.createdAt)}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            ))}
           </div>
         </div>
 
-        {/* Map area */}
-        <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
-          <GoogleMap
-            center={mapCenter}
-            zoom={selected ? 15 : 13}
-            markers={markers}
-            selectedId={selected?.id || null}
-            userLocation={userLocation}
-            drawRouteToSelected
-            onMarkerClick={id => {
-              const a = displayed.find(x => x.id === id);
-              if (a) handleSelect(a);
-            }}
-            style={{ borderRadius: 0, height: '100%' }}
-          />
-
-          {/* Title overlay */}
-          <div style={{ position: 'absolute', top: 16, right: 16, background: 'rgba(15,23,42,0.78)', backdropFilter: 'blur(10px)', borderRadius: 12, padding: '8px 14px', color: 'white', boxShadow: '0 6px 20px rgba(15,23,42,0.25)', zIndex: 5 }}>
-            <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: 0.2 }}>Conakry, Guinée</div>
-            <div style={{ fontSize: 10, color: '#94a3b8' }}>Données en temps réel</div>
+        <div className="nf-split">
+          <div className="nf-list">
+            <div className="nf-list-head">
+              Alertes
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: gps === 'on' ? GREEN : MUTED }}>
+                {gps === 'off' ? <LocateOff size={14} /> : <LocateFixed size={14} />}
+                {gps === 'on' ? 'Position détectée' : gps === 'off' ? 'Position non détectée' : 'Localisation…'}
+              </span>
+            </div>
+            {displayed.length === 0 ? (
+              <div className="nf-empty">Aucune alerte à afficher</div>
+            ) : displayed.map(a => {
+              const Icon = typeIcons[a.type];
+              const on = selectedId === a.id;
+              return (
+                <button key={a.id} type="button" aria-pressed={on} className={`nf-row${on ? ' is-on' : ''}`} onClick={() => setSelectedId(on ? null : a.id)}>
+                  <span className="cz-badge" style={{ width: 32, height: 32, background: priorityColors[a.priority] }}><Icon size={16} /></span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: INK }}>{a.title}</span>
+                    <span className="nf-meta">
+                      <span><MapPin size={12} /> {a.location.address}</span>
+                      {!getCoords(a.location) && <span style={{ color: AMBER, fontWeight: 600 }}><MapPinOff size={12} /> Position exacte inconnue</span>}
+                    </span>
+                  </span>
+                  <span style={{ flexShrink: 0, textAlign: 'right' }}>
+                    <Tag color={priorityColors[a.priority]}>{priorityLabels[a.priority]}</Tag>
+                    <span style={{ display: 'block', fontSize: 11.5, color: MUTED, marginTop: 3 }}>{timeAgo(a.createdAt)}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Legend */}
-          <div style={{ position: 'absolute', bottom: 16, right: 16, background: 'rgba(255,255,255,0.96)', backdropFilter: 'blur(10px)', borderRadius: 12, padding: '12px 14px', color: '#0f172a', boxShadow: '0 6px 20px rgba(15,23,42,0.12)', border: '1px solid rgba(15,23,42,0.06)', zIndex: 5 }}>
-            <div style={{ fontSize: 10, fontWeight: 800, color: '#64748b', marginBottom: 7, letterSpacing: 1 }}>PRIORITÉ</div>
-            {[
-              { color: priorityColors.critical, label: 'Critique' },
-              { color: priorityColors.high, label: 'Élevée' },
-              { color: priorityColors.medium, label: 'Modérée' },
-              { color: priorityColors.low, label: 'Faible' },
-            ].map(l => (
-              <div key={l.label} style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4, fontSize: 11 }}>
-                <div style={{ width: 10, height: 10, borderRadius: '50%', background: l.color, flexShrink: 0, border: '1.5px solid white', boxShadow: '0 1px 3px rgba(0,0,0,0.15)' }} />{l.label}
-              </div>
-            ))}
+          <div className="nf-map">
+            <GoogleMap
+              center={selectedCoords || userPos || CONAKRY}
+              zoom={selectedCoords ? 15 : 13}
+              markers={markers}
+              selectedId={selectedCoords ? selectedId : null}
+              userLocation={userPos}
+              drawRouteToSelected
+              onMarkerClick={setSelectedId}
+              style={{ borderRadius: 0, height: '100%' }}
+            />
           </div>
+        </div>
+
+        <div className="nf-bar">
+          <div style={{ minWidth: 0, fontSize: 13.5, color: MUTED }}>
+            {selected ? (
+              <>
+                <strong style={{ color: INK }}>{selected.title}</strong>
+                {!selectedCoords && <span style={{ color: AMBER, fontWeight: 600 }}> · Position exacte inconnue</span>}
+              </>
+            ) : 'Choisissez une alerte dans la liste ou sur la carte'}
+          </div>
+          <button type="button" className="ca-send" disabled={!selected}
+            onClick={() => selected && navigate('/responder/alerts', { state: { alertId: selected.id } })}>
+            Voir l'alerte <ChevronRight size={18} />
+          </button>
         </div>
       </div>
     </PageLayout>

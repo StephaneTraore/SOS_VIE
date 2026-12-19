@@ -21,7 +21,12 @@ const register = async (req, res, next) => {
       if (exists) return res.status(409).json({ message: 'Cet email est déjà utilisé' });
     }
 
-    const user = await User.create({ firstName, lastName, email, phone, password, role });
+    const user = await User.create({
+      firstName, lastName, password, role,
+      // Left out when empty: '' would count as a value for the unique index
+      email: email || undefined,
+      phone: phone || undefined,
+    });
     const token = generateToken(user._id);
 
     res.status(201).json({ token, user: user.toPublic() });

@@ -1,106 +1,167 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
+import { LogOut, Save } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import PageLayout from '../../components/layout/PageLayout';
-import toast from 'react-hot-toast';
+import { themeForRole, ROLE_LABELS } from '../../components/layout/DashboardLayout';
+
+const INK = '#0f172a';
+const MUTED = '#64748b';
+const FAINT = '#94a3b8';
+const LINE = '#e2e8f0';
+const STRIP = '#f8fafc';
+const GREEN = '#16a34a';
+
+const PHONE_PREFIX = '+224';
+const stripPrefix = (p: string) => p.replace(/^\+?224\s*/, '');
 
 export default function ProfilePage() {
   const { user, logout } = useAuth();
-  const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({ firstName: user?.firstName || '', lastName: user?.lastName || '', phone: user?.phone || '' });
+  const initial = useMemo(() => ({
+    firstName: user?.firstName || '',
+    lastName: user?.lastName || '',
+    phone: stripPrefix(user?.phone || ''),
+  }), [user]);
+  const [form, setForm] = useState(initial);
 
   if (!user) return null;
 
-  const roleColors: Record<string, string> = { citizen: '#0077B6', responder: '#48bb78', admin: '#0096C7', police: '#2b4694', hospital: '#2f855a', fire: '#c05621' };
-  const roleLabels: Record<string, string> = { citizen: 'Citoyen', responder: 'Secouriste', admin: 'Administrateur', police: 'Police Nationale', hospital: 'Hôpital / Clinique', fire: 'Sapeurs-Pompiers' };
-  const color = roleColors[user.role] || '#718096';
+  const theme = themeForRole(user.role);
+  const dirty = form.firstName !== initial.firstName || form.lastName !== initial.lastName || form.phone !== initial.phone;
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm(p => ({ ...p, [k]: e.target.value }));
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.firstName.trim() || !form.lastName.trim()) {
+      toast.error('Le prénom et le nom sont obligatoires.');
+      return;
+    }
+    toast.success('Profil mis à jour.');
+  };
+
+  const memberSince = new Date(user.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
     <PageLayout>
-      <div style={{ maxWidth: 640, margin: '0 auto' }} className="page-enter">
-        {/* Profile card */}
-        <div style={{ background: `linear-gradient(135deg, ${color}, ${color}cc)`, borderRadius: 20, padding: '40px', color: 'white', marginBottom: 24, position: 'relative', overflow: 'hidden' }}>
-          <div style={{ position: 'absolute', top: -30, right: -30, width: 160, height: 160, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-            <div style={{ width: 80, height: 80, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', border: '3px solid rgba(255,255,255,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 30, fontWeight: 700 }}>
-              {user.firstName[0]}{user.lastName[0]}
-            </div>
-            <div>
-              <h2 style={{ fontSize: 22, fontWeight: 800, marginBottom: 4 }}>{user.firstName} {user.lastName}</h2>
-              <div style={{ fontSize: 13, opacity: 0.85 }}>{user.email}</div>
-              <div style={{ marginTop: 8, display: 'inline-block', padding: '3px 12px', background: 'rgba(255,255,255,0.2)', borderRadius: 20, fontSize: 12, fontWeight: 600 }}>
-                {roleLabels[user.role]}
-              </div>
-            </div>
-          </div>
+      <style>{`
+        .pf-wrap { background:#fff; border:1px solid ${LINE}; border-radius:22px; padding:24px; display:flex; flex-direction:column; gap:18px; }
+        .pf-section { border:1px solid ${LINE}; border-radius:18px; background:${STRIP}; overflow:hidden; }
+        .pf-section-head { padding:14px 20px; font-size:15px; font-weight:700; color:${INK}; }
+        .pf-section-body { background:#fff; border-top:1px solid ${LINE}; border-radius:16px 16px 0 0; margin:0 -1px -1px; padding:20px; }
+        .pf-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px 18px; }
+        .pf-field label { display:block; font-size:13px; font-weight:500; color:${INK}; margin-bottom:7px; }
+        .pf-input { width:100%; height:46px; padding:0 14px; border:1px solid ${LINE}; border-radius:12px; background:#fff; font-family:inherit; font-size:14px; color:${INK}; outline:none; transition: border-color .15s ease; box-sizing:border-box; }
+        .pf-input:focus { border-color:${theme.primary}; }
+        .pf-input:disabled { background:${STRIP}; color:${MUTED}; cursor:not-allowed; }
+        .pf-phone { display:flex; align-items:center; height:46px; border:1px solid ${LINE}; border-radius:12px; background:#fff; transition: border-color .15s ease; overflow:hidden; }
+        .pf-phone:focus-within { border-color:${theme.primary}; }
+        .pf-phone span { padding:0 14px; height:100%; display:flex; align-items:center; gap:6px; border-right:1px solid ${LINE}; font-size:13px; font-weight:600; color:${MUTED}; background:${STRIP}; }
+        .pf-phone input { flex:1; min-width:0; height:100%; border:none; padding:0 14px; font-family:inherit; font-size:14px; color:${INK}; outline:none; background:transparent; }
+        .pf-hero { border-radius:18px; background-color:${theme.primary}; background-image:linear-gradient(rgba(255,255,255,0.10) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.10) 1px, transparent 1px); background-size:32px 32px; background-position:-1px -1px; color:#fff; }
+        .pf-ghost { display:inline-flex; align-items:center; gap:8px; padding:10px 16px; border:1.5px solid rgba(255,255,255,0.7); border-radius:12px; background:transparent; color:#fff; font-family:inherit; font-size:13px; font-weight:600; cursor:pointer; transition: background-color .15s ease, color .15s ease; }
+        .pf-ghost:hover { background:#fff; color:${theme.primary}; }
+        .pf-save { display:inline-flex; align-items:center; gap:8px; padding:12px 22px; border:none; border-radius:12px; background:${theme.primary}; color:#fff; font-family:inherit; font-size:14px; font-weight:600; cursor:pointer; transition: background-color .15s ease, opacity .15s ease; }
+        .pf-save:hover:not(:disabled) { background:${theme.primaryHover}; }
+        .pf-save:disabled { opacity:.45; cursor:not-allowed; }
+        .pf-stats { display:grid; grid-template-columns:repeat(2, 1fr); }
+        .pf-stat { padding:4px 18px; }
+        .pf-stat + .pf-stat { border-left:1px solid ${LINE}; }
+        .pf-stat:first-child { padding-left:0; }
+        .pf-stat-k { font-size:12.5px; color:${FAINT}; margin-bottom:4px; }
+        .pf-stat-v { font-size:14px; font-weight:600; color:${INK}; }
+        @media (max-width: 640px) {
+          .pf-wrap { padding:16px; }
+          .pf-grid { grid-template-columns:minmax(0, 1fr); }
+          .pf-stats { grid-template-columns:1fr; gap:12px; }
+          .pf-stat { padding:0; }
+          .pf-stat + .pf-stat { border-left:none; border-top:1px solid ${LINE}; padding-top:12px; }
+          .pf-id { flex-wrap:wrap; }
+          .pf-ghost, .pf-save { width:100%; justify-content:center; }
+        }
+      `}</style>
+
+      <form className="pf-wrap page-enter" onSubmit={save}>
+        <div>
+          <h1 style={{ fontSize: 20, fontWeight: 700, color: INK, margin: 0 }}>Paramètres du profil</h1>
+          <p style={{ fontSize: 13, color: MUTED, margin: '4px 0 0' }}>Gérez vos informations personnelles et les détails de votre compte</p>
         </div>
 
-        {/* Info card */}
-        <div className="card" style={{ padding: '24px', marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-            <h3 style={{ fontSize: 15, fontWeight: 700, color: '#1a202c' }}>Informations personnelles</h3>
-            <button
-              onClick={() => { if (editing) { toast.success('Profil mis à jour !'); } setEditing(!editing); }}
-              style={{ padding: '7px 14px', borderRadius: 8, border: `1px solid ${editing ? color : '#e2e8f0'}`, background: editing ? `${color}10` : '#f7fafc', color: editing ? color : '#4a5568', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
-            >
-              {editing ? '💾 Sauvegarder' : '✏️ Modifier'}
-            </button>
+        {/* Identity */}
+        <div className="pf-hero pf-id" style={{ padding: '20px 22px', display: 'flex', alignItems: 'center', gap: 16 }}>
+          <div style={{ width: 60, height: 60, borderRadius: '50%', background: '#fff', color: theme.primary, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, fontWeight: 700, flexShrink: 0 }}>
+            {user.firstName?.[0]}{user.lastName?.[0]}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {[
-              { label: 'Prénom', field: 'firstName', value: form.firstName },
-              { label: 'Nom', field: 'lastName', value: form.lastName },
-              { label: 'Téléphone', field: 'phone', value: form.phone },
-            ].map(item => (
-              <div key={item.field}>
-                <label style={{ fontSize: 12, fontWeight: 600, color: '#a0aec0', display: 'block', marginBottom: 4 }}>{item.label}</label>
-                {editing ? (
-                  <input value={item.value} onChange={e => setForm(p => ({ ...p, [item.field]: e.target.value }))} style={{ width: '100%', padding: '10px 14px', border: `1.5px solid ${color}50`, borderRadius: 8, fontSize: 14, outline: 'none' }} />
-                ) : (
-                  <div style={{ fontSize: 14, fontWeight: 500, color: '#2d3748' }}>{item.value || '—'}</div>
-                )}
-              </div>
-            ))}
-            <div>
-              <label style={{ fontSize: 12, fontWeight: 600, color: '#a0aec0', display: 'block', marginBottom: 4 }}>Email</label>
-              <div style={{ fontSize: 14, fontWeight: 500, color: '#2d3748' }}>{user.email}</div>
-            </div>
-            {user.region && (
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, color: '#a0aec0', display: 'block', marginBottom: 4 }}>Région</label>
-                <div style={{ fontSize: 14, fontWeight: 500, color: '#2d3748' }}>{user.region}</div>
-              </div>
-            )}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>{user.firstName} {user.lastName}</div>
+            <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.85)', marginTop: 2 }}>{ROLE_LABELS[user.role] || user.role}</div>
           </div>
-        </div>
-
-        {/* Account info */}
-        <div className="card" style={{ padding: '24px', marginBottom: 16 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, color: '#1a202c', marginBottom: 16 }}>Compte</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {[
-              ['ID', `#${user.id}`],
-              ['Statut', user.isActive ? '✅ Actif' : '❌ Inactif'],
-              ['Membre depuis', new Date(user.createdAt).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })],
-            ].map(([k, v]) => (
-              <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '8px 0', borderBottom: '1px solid #f7fafc' }}>
-                <span style={{ color: '#718096' }}>{k}</span>
-                <span style={{ fontWeight: 600, color: '#2d3748' }}>{v}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Danger zone */}
-        <div style={{ padding: '20px 24px', border: '1px solid #a5f3fc', borderRadius: 12, background: '#e0f7fa' }}>
-          <h3 style={{ fontSize: 14, fontWeight: 700, color: '#0077B6', marginBottom: 12 }}>Zone de danger</h3>
-          <button
-            onClick={logout}
-            style={{ width: '100%', padding: '12px', border: '1px solid #0096C7', borderRadius: 10, background: '#fff', color: '#0096C7', fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-          >
-            🚪 Se déconnecter
+          <button type="button" className="pf-ghost" onClick={logout}>
+            <LogOut size={16} /> Se déconnecter
           </button>
         </div>
-      </div>
+
+        {/* Personal information */}
+        <div className="pf-section">
+          <div className="pf-section-head">Informations personnelles</div>
+          <div className="pf-section-body">
+            <div className="pf-grid">
+              <div className="pf-field">
+                <label htmlFor="pf-first">Prénom</label>
+                <input id="pf-first" className="pf-input" value={form.firstName} onChange={set('firstName')} autoComplete="given-name" />
+              </div>
+              <div className="pf-field">
+                <label htmlFor="pf-last">Nom</label>
+                <input id="pf-last" className="pf-input" value={form.lastName} onChange={set('lastName')} autoComplete="family-name" />
+              </div>
+              <div className="pf-field">
+                <label htmlFor="pf-email">Adresse email</label>
+                <input id="pf-email" className="pf-input" value={user.email || ''} placeholder="—" disabled />
+              </div>
+              <div className="pf-field">
+                <label htmlFor="pf-phone">Téléphone</label>
+                <div className="pf-phone">
+                  <span>GN {PHONE_PREFIX}</span>
+                  <input id="pf-phone" value={form.phone} onChange={set('phone')} inputMode="tel" autoComplete="tel-national" placeholder="6XX XX XX XX" />
+                </div>
+              </div>
+              <div className="pf-field">
+                <label htmlFor="pf-role">Rôle</label>
+                <input id="pf-role" className="pf-input" value={ROLE_LABELS[user.role] || user.role} disabled />
+              </div>
+              <div className="pf-field">
+                <label htmlFor="pf-region">Région</label>
+                <input id="pf-region" className="pf-input" value={user.region || ''} placeholder="—" disabled />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Account */}
+        <div className="pf-section">
+          <div className="pf-section-head">Compte</div>
+          <div className="pf-section-body">
+            <div className="pf-stats">
+              <div className="pf-stat">
+                <div className="pf-stat-k">Statut</div>
+                <div className="pf-stat-v" style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: user.isActive ? GREEN : MUTED }}>
+                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: user.isActive ? GREEN : FAINT }} />
+                  {user.isActive ? 'Actif' : 'Inactif'}
+                </div>
+              </div>
+              <div className="pf-stat">
+                <div className="pf-stat-k">Membre depuis</div>
+                <div className="pf-stat-v">{memberSince}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button type="submit" className="pf-save" disabled={!dirty}>
+            <Save size={16} /> Enregistrer les modifications
+          </button>
+        </div>
+      </form>
     </PageLayout>
   );
 }

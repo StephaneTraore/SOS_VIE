@@ -77,7 +77,10 @@ const createUserByAdmin = async (req, res, next) => {
     }
 
     const user = await User.create({
-      firstName, lastName, email, phone, password,
+      firstName, lastName, password,
+      // Left out when empty: '' would count as a value for the unique index
+      email: email || undefined,
+      phone: phone || undefined,
       role,
       service: ROLE_TO_SERVICE[role] || null,
       facility,

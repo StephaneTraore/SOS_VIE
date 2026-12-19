@@ -1,141 +1,202 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Siren, MapPin, ListChecks, Hourglass, Activity, CheckCircle2, ChevronRight, Inbox, Clock, RefreshCw, UserCheck, Phone } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAlerts } from '../../context/AlertContext';
 import PageLayout from '../../components/layout/PageLayout';
-import { StatusBadge, PriorityBadge, TypeBadge } from '../../components/common/StatusBadge';
-import { timeAgo, formatDate } from '../../utils/helpers';
 import Modal from '../../components/common/Modal';
-import { Alert } from '../../types';
+import { themeForRole } from '../../components/layout/DashboardLayout';
+import { useCitizenSearch } from '../../components/layout/CitizenLayout';
+import { CitizenStyles, Tag, typeIcons, INK, MUTED, FAINT, LINE } from '../../components/citizen/citizenUi';
+import {
+  timeAgo, formatDate, statusColors, statusLabels, priorityColors, priorityLabels, alertTypeLabels, alertTypeColors,
+} from '../../utils/helpers';
+import { Alert, AlertStatus } from '../../types';
+
+type Filter = 'all' | 'pending' | 'active' | 'resolved';
+
+const matches = (f: Filter, s: AlertStatus) =>
+  f === 'all' || (f === 'active' ? s === 'assigned' || s === 'in_progress' : s === f);
 
 export default function AlertHistoryPage() {
   const { user } = useAuth();
   const { getMyAlerts } = useAlerts();
+  const query = useCitizenSearch().trim().toLowerCase();
   const navigate = useNavigate();
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState<Filter>('all');
   const [selected, setSelected] = useState<Alert | null>(null);
 
-  const allAlerts = user ? getMyAlerts(user.id) : [];
-  const filtered = filter === 'all' ? allAlerts : allAlerts.filter(a => a.status === filter);
+  if (!user) return null;
 
-  const filters = [
-    { value: 'all', label: 'Toutes' },
-    { value: 'pending', label: 'En attente' },
-    { value: 'in_progress', label: 'En cours' },
-    { value: 'resolved', label: 'Résolues' },
+  const theme = themeForRole(user.role);
+  const all = [...getMyAlerts(user.id)].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const searched = all.filter(a => !query
+    || a.title.toLowerCase().includes(query)
+    || a.location.address.toLowerCase().includes(query)
+    || alertTypeLabels[a.type].toLowerCase().includes(query));
+  const rows = searched.filter(a => matches(filter, a.status));
+
+  const folders: { key: Filter; label: string; Icon: React.ElementType; color: string }[] = [
+    { key: 'all', label: 'Toutes', Icon: ListChecks, color: theme.primary },
+    { key: 'pending', label: 'En attente', Icon: Hourglass, color: statusColors.pending },
+    { key: 'active', label: 'En cours', Icon: Activity, color: statusColors.in_progress },
+    { key: 'resolved', label: 'Résolues', Icon: CheckCircle2, color: statusColors.resolved },
   ];
 
   return (
     <PageLayout>
-      <div className="page-enter">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-          <div>
-            <h1 style={{ fontSize: 24, fontWeight: 800, color: '#1a202c' }}>Historique des alertes</h1>
-            <p style={{ color: '#718096', fontSize: 14, marginTop: 4 }}>{allAlerts.length} alerte(s) au total</p>
-          </div>
-          <button
-            onClick={() => navigate('/citizen/alert')}
-            style={{ padding: '10px 20px', background: 'linear-gradient(135deg, #0096C7, #0077B6)', border: 'none', borderRadius: 10, color: 'white', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            + Nouvelle alerte
-          </button>
-        </div>
+      <CitizenStyles theme={theme} />
 
-        {/* Filter tabs */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-          {filters.map(f => (
-            <button
-              key={f.value}
-              onClick={() => setFilter(f.value)}
-              style={{ padding: '7px 16px', borderRadius: 8, border: `1.5px solid ${filter === f.value ? '#0096C7' : '#e2e8f0'}`, background: filter === f.value ? '#e0f7fa' : '#fff', color: filter === f.value ? '#0096C7' : '#718096', fontSize: 13, fontWeight: 600, cursor: 'pointer', transition: 'all 0.15s' }}
-            >
-              {f.label} {f.value !== 'all' && `(${allAlerts.filter(a => a.status === f.value).length})`}
-            </button>
-          ))}
-        </div>
-
-        {filtered.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '80px 20px', color: '#a0aec0' }}>
-            <div style={{ fontSize: 48, marginBottom: 16 }}>📋</div>
-            <p style={{ fontSize: 16, fontWeight: 600 }}>Aucune alerte trouvée</p>
-            <p style={{ fontSize: 14, marginTop: 4 }}>Vous n'avez pas encore créé d'alerte dans cette catégorie</p>
-            <button onClick={() => navigate('/citizen/alert')} style={{ marginTop: 20, padding: '10px 24px', background: '#0096C7', border: 'none', borderRadius: 10, color: 'white', fontWeight: 600, cursor: 'pointer', fontSize: 13 }}>
-              Créer une alerte
+      {/* Title */}
+      <div className="cz-head">
+        <div>
+          <div className="cz-title">
+            <h1>Historique des alertes</h1>
+            <button type="button" className="cz-sos" onClick={() => navigate('/citizen/alert')} title="Lancer une alerte" aria-label="SOS, lancer une alerte">
+              <Siren size={20} /> SOS
             </button>
           </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {filtered.map(alert => (
-              <div
-                key={alert.id}
-                className="card"
-                style={{ padding: '18px 20px', cursor: 'pointer', transition: 'all 0.2s' }}
-                onClick={() => setSelected(alert)}
-                onMouseEnter={e => { e.currentTarget.style.transform = 'translateX(4px)'; e.currentTarget.style.borderLeft = '4px solid #0096C7'; }}
-                onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.borderLeft = ''; }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <div style={{ width: 44, height: 44, borderRadius: 12, background: '#e0f7fa', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, flexShrink: 0 }}>
-                    {alert.type === 'medical' ? '🏥' : alert.type === 'fire' ? '🔥' : alert.type === 'accident' ? '🚗' : alert.type === 'flood' ? '🌊' : '🆘'}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 15, fontWeight: 700, color: '#1a202c', marginBottom: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {alert.title}
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                      <span style={{ fontSize: 12, color: '#718096' }}>📍 {alert.location.address}</span>
-                      <span style={{ fontSize: 12, color: '#a0aec0' }}>•</span>
-                      <span style={{ fontSize: 12, color: '#718096' }}>{timeAgo(alert.createdAt)}</span>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
-                    <StatusBadge status={alert.status} />
-                    <PriorityBadge priority={alert.priority} />
-                  </div>
-                </div>
-                {alert.responder && (
-                  <div style={{ marginTop: 10, padding: '8px 12px', background: '#f7fafc', borderRadius: 8, fontSize: 12, color: '#718096', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    🚑 Secouriste assigné: <strong style={{ color: '#2d3748' }}>{alert.responder.firstName} {alert.responder.lastName}</strong>
-                  </div>
-                )}
-              </div>
-            ))}
+          <div style={{ fontSize: 13, color: MUTED, marginTop: 6 }}>
+            {all.length} alerte{all.length > 1 ? 's' : ''} au total
           </div>
-        )}
+        </div>
+        <button type="button" className="cz-sq is-line" onClick={() => navigate('/citizen/nearby')} title="Secours à proximité" aria-label="Secours à proximité">
+          <MapPin size={17} />
+        </button>
       </div>
 
-      {/* Detail Modal */}
-      <Modal isOpen={!!selected} onClose={() => setSelected(null)} title="Détails de l'alerte" size="md">
-        {selected && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <TypeBadge type={selected.type} />
-              <StatusBadge status={selected.status} />
-              <PriorityBadge priority={selected.priority} />
-            </div>
-            <div>
-              <h3 style={{ fontSize: 18, fontWeight: 700, color: '#1a202c', marginBottom: 4 }}>{selected.title}</h3>
-              <p style={{ fontSize: 14, color: '#4a5568', lineHeight: 1.6 }}>{selected.description}</p>
-            </div>
-            {[
-              ['📍 Localisation', `${selected.location.address}, ${selected.location.city}`],
-              ['🕐 Créée', formatDate(selected.createdAt)],
-              ['🔄 Mise à jour', formatDate(selected.updatedAt)],
-            ].map(([label, value]) => (
-              <div key={label} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #f0f0f0', fontSize: 13 }}>
-                <span style={{ color: '#718096' }}>{label}</span>
-                <span style={{ fontWeight: 600, color: '#2d3748', textAlign: 'right', maxWidth: '60%' }}>{value}</span>
-              </div>
-            ))}
-            {selected.responder && (
-              <div style={{ padding: '12px 16px', background: '#f0fff4', borderRadius: 12, border: '1px solid #c6f6d5' }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#2f855a', marginBottom: 6 }}>SECOURISTE ASSIGNÉ</div>
-                <div style={{ fontSize: 14, fontWeight: 600, color: '#1a202c' }}>{selected.responder.firstName} {selected.responder.lastName}</div>
-                <div style={{ fontSize: 12, color: '#718096' }}>{selected.responder.phone}</div>
-              </div>
-            )}
-          </div>
+      {/* Status folders */}
+      <div className="cz-label">
+        FILTRER PAR STATUT
+        {filter !== 'all' && (
+          <button type="button" onClick={() => setFilter('all')}
+            style={{ border: 'none', background: 'transparent', color: theme.primary, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, letterSpacing: 0, cursor: 'pointer', padding: 0 }}>
+            Réinitialiser
+          </button>
         )}
+      </div>
+      <div className="cz-quick">
+        {folders.map(({ key, label, Icon, color }) => {
+          const count = searched.filter(a => matches(key, a.status)).length;
+          const on = filter === key;
+          return (
+            <button key={key} type="button" aria-pressed={on}
+              className={`cz-folder${on ? '' : ' is-dim'}`} style={{ '--c': color } as React.CSSProperties}
+              onClick={() => setFilter(key)}>
+              <span className="cz-ico"><Icon size={19} /></span>
+              <span className="cz-name">{label}</span>
+              <span className="cz-count">{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Table */}
+      <div className="cz-label">MES ALERTES</div>
+      {rows.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '40px 20px', color: FAINT, borderTop: `1px solid ${LINE}` }}>
+          <Inbox size={34} style={{ marginBottom: 10 }} />
+          <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: MUTED }}>Aucune alerte trouvée</p>
+          <p style={{ margin: '4px 0 0', fontSize: 13 }}>
+            {query ? 'Aucune alerte ne correspond à votre recherche' : "Vous n'avez pas encore d'alerte dans cette catégorie"}
+          </p>
+        </div>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="cz-table m-cards">
+            <thead>
+              <tr>
+                <th>Alerte</th>
+                <th className="cz-hide-sm">Localisation</th>
+                <th className="cz-hide-sm">Secouriste</th>
+                <th>Date</th>
+                <th className="cz-hide-sm">Priorité</th>
+                <th>Statut</th>
+                <th aria-label="Ouvrir" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(alert => {
+                const Icon = typeIcons[alert.type];
+                return (
+                  <tr key={alert.id} onClick={() => setSelected(alert)}>
+                    <td>
+                      <div className="cz-file">
+                        <span className="cz-badge" style={{ background: alertTypeColors[alert.type] }}><Icon size={14} /></span>
+                        <span>{alert.title}</span>
+                      </div>
+                    </td>
+                    <td className="cz-hide-sm"><span className="cz-ellipsis">{alert.location.address}</span></td>
+                    <td className="cz-hide-sm">{alert.responder ? `${alert.responder.firstName} ${alert.responder.lastName}` : '—'}</td>
+                    <td>{timeAgo(alert.createdAt)}</td>
+                    <td className="cz-hide-sm"><Tag color={priorityColors[alert.priority]}>{priorityLabels[alert.priority]}</Tag></td>
+                    <td><Tag color={statusColors[alert.status]}>{statusLabels[alert.status]}</Tag></td>
+                    <td style={{ textAlign: 'right', color: FAINT }}><ChevronRight size={16} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Detail */}
+      <Modal isOpen={!!selected} onClose={() => setSelected(null)} title="Détails de l'alerte" size="md">
+        {selected && (() => {
+          const Icon = typeIcons[selected.type];
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <span style={{ width: 44, height: 44, borderRadius: 12, background: alertTypeColors[selected.type], color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Icon size={20} />
+                </span>
+                <div style={{ minWidth: 0 }}>
+                  <h3 style={{ fontSize: 24, letterSpacing: -0.6, lineHeight: 1.2, fontWeight: 700, color: INK, margin: 0 }}>{selected.title}</h3>
+                  <div style={{ display: 'flex', gap: 14, marginTop: 4, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12.5, color: MUTED }}>{alertTypeLabels[selected.type]}</span>
+                    <Tag color={statusColors[selected.status]}>{statusLabels[selected.status]}</Tag>
+                    <Tag color={priorityColors[selected.priority]}>{priorityLabels[selected.priority]}</Tag>
+                  </div>
+                </div>
+              </div>
+
+              {selected.description && (
+                <p style={{ fontSize: 14, color: MUTED, lineHeight: 1.65, margin: 0 }}>{selected.description}</p>
+              )}
+
+              <div>
+                {([
+                  [MapPin, 'Localisation', `${selected.location.address}, ${selected.location.city}`],
+                  [Clock, 'Créée', formatDate(selected.createdAt)],
+                  [RefreshCw, 'Mise à jour', formatDate(selected.updatedAt)],
+                ] as [React.ElementType, string, string][]).map(([RowIcon, label, value]) => (
+                  <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderTop: `1px solid ${LINE}`, fontSize: 13 }}>
+                    <RowIcon size={15} color={FAINT} style={{ flexShrink: 0 }} />
+                    <span style={{ color: MUTED }}>{label}</span>
+                    <span style={{ marginLeft: 'auto', fontWeight: 600, color: INK, textAlign: 'right', maxWidth: '60%' }}>{value}</span>
+                  </div>
+                ))}
+              </div>
+
+              {selected.responder && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '14px 16px', borderRadius: 14, background: theme.primarySoft }}>
+                  <span style={{ width: 38, height: 38, borderRadius: '50%', background: theme.primary, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <UserCheck size={18} />
+                  </span>
+                  <div style={{ flex: '1 1 160px', minWidth: 0 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, color: theme.primary }}>SECOURISTE ASSIGNÉ</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: INK }}>{selected.responder.firstName} {selected.responder.lastName}</div>
+                  </div>
+                  {selected.responder.phone && (
+                    <a href={`tel:${selected.responder.phone}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: theme.primary, textDecoration: 'none' }}>
+                      <Phone size={15} /> {selected.responder.phone}
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </Modal>
     </PageLayout>
   );

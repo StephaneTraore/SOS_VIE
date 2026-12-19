@@ -1,11 +1,13 @@
 import React from 'react';
+import { Info, TriangleAlert, Siren } from 'lucide-react';
 import { useBroadcasts } from '../../context/BroadcastContext';
 import { Broadcast, BroadcastCategory } from '../../types';
+import { timeAgo } from '../../utils/helpers';
 
-const categoryConfig: Record<BroadcastCategory, { label: string; icon: string; color: string; light: string; border: string; }> = {
-  info:    { label: 'Info',     icon: 'ℹ️', color: '#0077B6', light: '#e0f7fa', border: '#90cdf4' },
-  warning: { label: 'Attention', icon: '⚠️', color: '#b45309', light: '#fef3c7', border: '#fde68a' },
-  danger:  { label: 'Alerte',    icon: '🚨', color: '#c53030', light: '#fed7d7', border: '#feb2b2' },
+const categoryConfig: Record<BroadcastCategory, { label: string; Icon: React.ElementType; color: string }> = {
+  info:    { label: 'Info',      Icon: Info,          color: '#0369A1' },
+  warning: { label: 'Attention', Icon: TriangleAlert, color: '#d97706' },
+  danger:  { label: 'Alerte',    Icon: Siren,         color: '#dc2626' },
 };
 
 const serviceLabel: Record<string, string> = {
@@ -15,80 +17,41 @@ const serviceLabel: Record<string, string> = {
   admin: 'Administration',
 };
 
-function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const s = Math.round(diff / 1000);
-  if (s < 60) return 'à l\'instant';
-  const m = Math.round(s / 60);
-  if (m < 60) return `il y a ${m} min`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `il y a ${h} h`;
-  const d = Math.round(h / 24);
-  return `il y a ${d} j`;
-}
-
 interface Props {
   /** Limit the number of items displayed (e.g. for dashboard summary). */
   limit?: number;
-  /** Title shown above the list. */
-  title?: string;
 }
 
-export default function BroadcastFeed({ limit, title = 'Annonces officielles' }: Props) {
+/** Official announcements as a flat list separated by horizontal lines. Renders nothing when empty. */
+export default function BroadcastFeed({ limit }: Props) {
   const { broadcasts } = useBroadcasts();
-
-  const items = (limit ? broadcasts.slice(0, limit) : broadcasts);
+  const items = limit ? broadcasts.slice(0, limit) : broadcasts;
 
   if (items.length === 0) return null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-        <h3 style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>📢 {title}</h3>
-        <span style={{ fontSize: 11, color: '#64748b' }}>{broadcasts.length} annonce(s)</span>
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {items.map((b: Broadcast) => {
-          const cfg = categoryConfig[b.category];
-          const origin = (b.authorService && serviceLabel[b.authorService]) || 'Administration';
-          return (
-            <div key={b.id}
-              style={{
-                padding: '12px 14px',
-                borderRadius: 12,
-                background: cfg.light,
-                border: `1px solid ${cfg.border}`,
-                display: 'flex',
-                gap: 12,
-                alignItems: 'flex-start',
-              }}>
-              <div style={{
-                width: 34, height: 34,
-                borderRadius: 10,
-                background: cfg.color, color: '#fff',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 17, flexShrink: 0,
-              }}>{cfg.icon}</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-                  <span style={{
-                    fontSize: 10, fontWeight: 800, letterSpacing: 0.5,
-                    color: cfg.color, textTransform: 'uppercase',
-                    background: '#fff', padding: '2px 8px', borderRadius: 999,
-                  }}>{cfg.label}</span>
-                  <span style={{ fontSize: 10.5, color: '#64748b', fontWeight: 600 }}>
-                    {origin} · {timeAgo(b.createdAt)}
-                  </span>
-                </div>
-                <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>{b.title}</div>
-                <div style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.6, marginTop: 4, whiteSpace: 'pre-wrap' }}>
-                  {b.message}
-                </div>
+    <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+      {items.map((b: Broadcast, i) => {
+        const cfg = categoryConfig[b.category];
+        const origin = (b.authorService && serviceLabel[b.authorService]) || 'Administration';
+        return (
+          <li key={b.id} style={{ display: 'flex', gap: 14, alignItems: 'flex-start', padding: '14px 0', borderTop: i ? '1px solid #e2e8f0' : 'none' }}>
+            <span style={{ width: 40, height: 40, borderRadius: '50%', background: `${cfg.color}14`, color: cfg.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <cfg.Icon size={18} />
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
+                <span style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>{b.title}</span>
+                <span style={{ fontSize: 11.5, color: '#94a3b8', whiteSpace: 'nowrap' }}>{timeAgo(b.createdAt)}</span>
+              </div>
+              <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.6, marginTop: 3, whiteSpace: 'pre-wrap' }}>{b.message}</div>
+              <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>
+                <span style={{ color: cfg.color, fontWeight: 600 }}>{cfg.label}</span> · {origin}
               </div>
             </div>
-          );
-        })}
-      </div>
-    </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

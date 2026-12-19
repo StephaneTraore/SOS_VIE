@@ -1,22 +1,35 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bell, BellOff, Siren, Ambulance, Activity, CheckCircle2, Send, Info, TriangleAlert, CheckCheck,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useAlerts } from '../../context/AlertContext';
 import { useBroadcasts } from '../../context/BroadcastContext';
 import { Alert, AlertStatus, BroadcastCategory, Role } from '../../types';
+import { themeForRole } from './DashboardLayout';
 
 type NotifKind = 'new_alert' | 'status_update' | 'assigned';
+type NotifGroup = 'alert' | 'broadcast';
+type Tab = 'all' | NotifGroup;
+
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'all', label: 'Toutes' },
+  { key: 'alert', label: 'Alertes' },
+  { key: 'broadcast', label: 'Annonces' },
+];
 
 interface NotifItem {
   id: string;
   kind: NotifKind;
+  group: NotifGroup;
   title: string;
   subtitle: string;
   eventTime: number;
   alertId: string;
   href: string;
-  icon: string;
+  icon: React.ElementType;
   accent: string;
 }
 
@@ -50,12 +63,19 @@ const statusLabel: Record<AlertStatus, string> = {
   cancelled: 'Annulée',
 };
 
-const statusAccent: Record<AlertStatus, string> = {
-  pending: '#f59e0b',
-  assigned: '#0096C7',
-  in_progress: '#0077B6',
-  resolved: '#10b981',
-  cancelled: '#64748b',
+const INK = '#0f172a';
+const MUTED = '#64748b';
+const FAINT = '#94a3b8';
+const LINE = '#e2e8f0';
+const STRIP = '#f1f5f9';
+const RED = '#dc2626';
+
+const statusIcon: Record<AlertStatus, React.ElementType> = {
+  pending: Send,
+  assigned: Ambulance,
+  in_progress: Activity,
+  resolved: CheckCircle2,
+  cancelled: BellOff,
 };
 
 function formatRelative(isoLike: string | number): string {
@@ -72,15 +92,10 @@ function formatRelative(isoLike: string | number): string {
   return new Date(t).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
 }
 
-const broadcastAccent: Record<BroadcastCategory, string> = {
-  info: '#0077B6',
-  warning: '#b45309',
-  danger: '#c53030',
-};
-const broadcastIcon: Record<BroadcastCategory, string> = {
-  info: 'ℹ️',
-  warning: '⚠️',
-  danger: '🚨',
+const broadcastIcon: Record<BroadcastCategory, React.ElementType> = {
+  info: Info,
+  warning: TriangleAlert,
+  danger: Siren,
 };
 
 export default function NotificationBell() {
@@ -89,6 +104,7 @@ export default function NotificationBell() {
   const { broadcasts, refresh: refreshBroadcasts } = useBroadcasts();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>('all');
   const containerRef = useRef<HTMLDivElement>(null);
 
   const storageKey = user ? `sosvie:notifs:${user.id}:lastSeen` : null;
@@ -144,6 +160,19 @@ export default function NotificationBell() {
     const role = user.role;
     const svc = serviceForRole(role);
     const href = alertHrefForRole(role);
+    const theme = themeForRole(role);
+    const statusAccent: Record<AlertStatus, string> = {
+      pending: '#d97706',
+      assigned: theme.primary,
+      in_progress: theme.primary,
+      resolved: '#16a34a',
+      cancelled: MUTED,
+    };
+    const broadcastAccent: Record<BroadcastCategory, string> = {
+      info: theme.primary,
+      warning: '#d97706',
+      danger: RED,
+    };
     const items: NotifItem[] = [];
 
     for (const a of alerts) {
@@ -155,12 +184,13 @@ export default function NotificationBell() {
         items.push({
           id: `${a.id}:${a.status}`,
           kind: a.status === 'assigned' ? 'assigned' : 'status_update',
+          group: 'alert',
           title: `Alerte « ${a.title} »`,
           subtitle: `Statut: ${statusLabel[a.status]}`,
           eventTime: tUpdated,
           alertId: a.id,
           href,
-          icon: a.status === 'resolved' ? '✅' : a.status === 'assigned' ? '🚑' : a.status === 'in_progress' ? '🏃' : '📨',
+          icon: statusIcon[a.status],
           accent: statusAccent[a.status],
         });
         continue;
@@ -174,24 +204,26 @@ export default function NotificationBell() {
         items.push({
           id: `${a.id}:new`,
           kind: 'new_alert',
+          group: 'alert',
           title: `Nouvelle alerte: ${a.title}`,
           subtitle: `${a.location.city || a.location.address || 'Localisation inconnue'}`,
           eventTime: new Date(a.createdAt).getTime(),
           alertId: a.id,
           href,
-          icon: '🚨',
-          accent: '#ef4444',
+          icon: Siren,
+          accent: RED,
         });
       } else if (a.status === 'assigned' || a.status === 'in_progress') {
         items.push({
           id: `${a.id}:${a.status}`,
           kind: 'status_update',
+          group: 'alert',
           title: `${a.title}`,
           subtitle: `Statut: ${statusLabel[a.status]}`,
           eventTime: tUpdated,
           alertId: a.id,
           href,
-          icon: a.status === 'in_progress' ? '🏃' : '🚑',
+          icon: statusIcon[a.status],
           accent: statusAccent[a.status],
         });
       }
@@ -202,6 +234,7 @@ export default function NotificationBell() {
       items.push({
         id: `broadcast:${b.id}`,
         kind: 'status_update',
+        group: 'broadcast',
         title: b.title,
         subtitle: b.message.length > 80 ? `${b.message.slice(0, 80)}…` : b.message,
         eventTime: new Date(b.createdAt).getTime(),
@@ -235,69 +268,67 @@ export default function NotificationBell() {
 
   if (!user) return null;
 
+  const theme = themeForRole(user.role);
+  const countFor = (t: Tab) => notifications.filter(n => (t === 'all' || n.group === t) && n.eventTime > lastSeen).length;
+  const visible = tab === 'all' ? notifications : notifications.filter(n => n.group === tab);
+
   return (
     <div ref={containerRef} style={{ position: 'relative' }}>
+      <style>{`
+        .nb-bell { position:relative; width:38px; height:38px; border-radius:50%; border:none; background:#fff; color:${theme.primary}; display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0; transition: background-color .15s ease; }
+        .nb-bell:hover, .nb-bell.is-open { background:${theme.primarySoft}; }
+        .nb-badge { position:absolute; top:-4px; right:-4px; min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:${RED}; color:#fff; font-size:10px; font-weight:700; line-height:1; display:flex; align-items:center; justify-content:center; border:2px solid #fff; }
+
+        .nb-panel { position:absolute; top:calc(100% + 12px); right:0; width:390px; max-width:calc(100vw - 24px); max-height:min(72vh, 540px); display:flex; flex-direction:column; z-index:200; transform-origin:top right; border-radius:20px; filter: drop-shadow(0 18px 40px rgba(15,23,42,0.16)); }
+        .nb-tabs { display:flex; align-items:stretch; background:${STRIP}; border-radius:20px 20px 0 0; padding:0; }
+        .nb-tab { position:relative; flex:1; display:inline-flex; align-items:center; justify-content:center; gap:7px; height:50px; border:none; background:transparent; color:${MUTED}; font-family:inherit; font-size:14px; font-weight:600; cursor:pointer; border-radius:20px 20px 0 0; transition: color .15s ease; }
+        .nb-tab:hover { color:${INK}; }
+        .nb-tab.is-active { background:#fff; color:${INK}; font-weight:700; }
+        .nb-tab.is-active::after { content:''; position:absolute; left:50%; bottom:8px; width:44px; height:3px; margin-left:-22px; border-radius:3px; background:${theme.primary}; }
+        .nb-tab.is-active .nb-corner { position:absolute; bottom:0; width:20px; height:20px; background:transparent; pointer-events:none; }
+        .nb-tab.is-active .nb-corner.l { left:-20px; border-bottom-right-radius:20px; box-shadow:8px 8px 0 8px #fff; }
+        .nb-tab.is-active .nb-corner.r { right:-20px; border-bottom-left-radius:20px; box-shadow:-8px 8px 0 8px #fff; }
+        .nb-tab:first-child .nb-corner.l { display:none; }
+        .nb-count { min-width:18px; height:18px; padding:0 5px; border-radius:999px; font-size:10.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; background:${theme.primary}; color:#fff; }
+        .nb-read { width:44px; flex-shrink:0; border:none; background:transparent; color:${MUTED}; display:flex; align-items:center; justify-content:center; cursor:pointer; border-radius:0 20px 0 0; transition: color .15s ease; }
+        .nb-read:hover:not(:disabled) { color:${theme.primary}; }
+        .nb-read:disabled { opacity:.4; cursor:default; }
+
+        .nb-body { flex:1; min-height:0; overflow-y:auto; background:#fff; border-radius:0 0 20px 20px; padding:6px 0; }
+        .nb-item { display:flex; gap:14px; align-items:center; width:100%; padding:14px 20px; border:none; background:transparent; font-family:inherit; text-align:left; cursor:pointer; transition: background-color .12s ease; }
+        .nb-item:hover { background:#f8fafc; }
+        .nb-li { position:relative; }
+        .nb-li + .nb-li::before { content:''; position:absolute; top:0; left:20px; right:20px; height:1px; background:${LINE}; }
+        .nb-ico { width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+        .nb-title { font-size:14px; color:${INK}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .nb-sub { font-size:12.5px; color:${FAINT}; margin-top:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .nb-time { display:flex; flex-direction:column; align-items:flex-end; gap:6px; flex-shrink:0; font-size:11.5px; color:${FAINT}; white-space:nowrap; align-self:flex-start; padding-top:3px; }
+        .nb-dot { width:8px; height:8px; border-radius:50%; background:${theme.primary}; }
+        .nb-empty { padding:44px 20px; text-align:center; color:${MUTED}; font-size:13px; }
+        @media (max-width: 640px) {
+          .nb-panel { position:fixed; top:72px; left:12px; right:12px; width:auto; max-width:none; }
+          .nb-tab { gap:5px; font-size:13px; }
+          .nb-read { width:38px; }
+        }
+      `}</style>
+
       <button
         type="button"
+        className={`nb-bell${open ? ' is-open' : ''}`}
         onClick={() => setOpen(v => !v)}
         aria-label="Notifications"
         aria-expanded={open}
-        style={{
-          position: 'relative',
-          background: open ? 'rgba(0,180,216,0.12)' : 'rgba(255,255,255,0.7)',
-          border: `1px solid ${open ? 'rgba(0,150,199,0.35)' : 'rgba(0,150,199,0.12)'}`,
-          width: 38,
-          height: 38,
-          borderRadius: 11,
-          fontSize: 16,
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexShrink: 0,
-          transition: 'all 0.2s',
-        }}
-        onMouseEnter={e => {
-          if (!open) {
-            e.currentTarget.style.background = 'rgba(0,180,216,0.08)';
-            e.currentTarget.style.borderColor = 'rgba(0,150,199,0.25)';
-          }
-        }}
-        onMouseLeave={e => {
-          if (!open) {
-            e.currentTarget.style.background = 'rgba(255,255,255,0.7)';
-            e.currentTarget.style.borderColor = 'rgba(0,150,199,0.12)';
-          }
-        }}
       >
-        🔔
+        <Bell size={18} strokeWidth={2} />
         <AnimatePresence>
           {unreadCount > 0 && (
             <motion.span
               key="badge"
+              className="nb-badge"
               initial={{ scale: 0, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0, opacity: 0 }}
               transition={{ type: 'spring', stiffness: 500, damping: 20 }}
-              style={{
-                position: 'absolute',
-                top: -3,
-                right: -3,
-                minWidth: 18,
-                height: 18,
-                padding: '0 5px',
-                background: '#ef4444',
-                color: '#fff',
-                fontSize: 10,
-                fontWeight: 800,
-                borderRadius: 999,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                border: '2px solid white',
-                boxShadow: '0 0 0 2px rgba(239,68,68,0.25)',
-                lineHeight: 1,
-              }}
             >
               {unreadCount > 9 ? '9+' : unreadCount}
             </motion.span>
@@ -306,168 +337,70 @@ export default function NotificationBell() {
       </button>
 
       <AnimatePresence>
-      {open && (
-        <motion.div
-          role="dialog"
-          aria-label="Notifications"
-          className="notif-panel"
-          initial={{ opacity: 0, y: -8, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -6, scale: 0.97 }}
-          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          style={{
-            position: 'absolute',
-            top: 'calc(100% + 10px)',
-            right: 0,
-            width: 360,
-            maxWidth: 'calc(100vw - 24px)',
-            maxHeight: 'min(70vh, 520px)',
-            background: '#fff',
-            border: '1px solid rgba(0,150,199,0.12)',
-            borderRadius: 14,
-            boxShadow: '0 20px 50px rgba(2,13,26,0.18)',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-            zIndex: 200,
-            transformOrigin: 'top right',
-          }}
-        >
-          <div style={{
-            padding: '14px 16px',
-            borderBottom: '1px solid #f1f5f9',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            background: 'linear-gradient(180deg, #f6f9fc, transparent)',
-          }}>
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>Notifications</div>
-              <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
-                {unreadCount > 0 ? `${unreadCount} non lue${unreadCount > 1 ? 's' : ''}` : 'Tout est à jour'}
-              </div>
-            </div>
-            {notifications.length > 0 && unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={markAllRead}
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: '#0077B6',
-                  background: '#e0f7fa',
-                  border: 'none',
-                  borderRadius: 8,
-                  padding: '6px 10px',
-                  cursor: 'pointer',
-                }}
-              >
-                Tout marquer lu
+        {open && (
+          <motion.div
+            role="dialog"
+            aria-label="Notifications"
+            className="nb-panel"
+            initial={{ opacity: 0, y: -8, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <div className="nb-tabs" role="tablist">
+              {TABS.map(t => {
+                const n = countFor(t.key);
+                return (
+                  <button key={t.key} type="button" role="tab" aria-selected={tab === t.key}
+                    className={`nb-tab${tab === t.key ? ' is-active' : ''}`} onClick={() => setTab(t.key)}>
+                    <span className="nb-corner l" />
+                    {t.label}
+                    {n > 0 && <span className="nb-count">{n > 9 ? '9+' : n}</span>}
+                    <span className="nb-corner r" />
+                  </button>
+                );
+              })}
+              <button type="button" className="nb-read" onClick={markAllRead} disabled={unreadCount === 0}
+                title="Tout marquer comme lu" aria-label="Tout marquer comme lu">
+                <CheckCheck size={18} />
               </button>
-            )}
-          </div>
+            </div>
 
-          <div style={{ overflowY: 'auto', flex: 1, minHeight: 0 }}>
-            {notifications.length === 0 ? (
-              <div style={{
-                padding: '40px 20px',
-                textAlign: 'center',
-                color: '#64748b',
-                fontSize: 13,
-              }}>
-                <div style={{ fontSize: 34, marginBottom: 8 }}>🔕</div>
-                <div style={{ fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Aucune notification
+            <div className="nb-body">
+              {visible.length === 0 ? (
+                <div className="nb-empty">
+                  <BellOff size={30} color={FAINT} style={{ marginBottom: 10 }} />
+                  <div style={{ fontWeight: 700, color: INK, marginBottom: 4 }}>Aucune notification</div>
+                  <div style={{ fontSize: 12 }}>Vous serez averti ici dès qu'il y aura du nouveau.</div>
                 </div>
-                <div style={{ fontSize: 12 }}>
-                  Vous serez averti ici dès qu'il y aura du nouveau.
-                </div>
-              </div>
-            ) : (
-              <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-                {notifications.map(n => {
-                  const unread = n.eventTime > lastSeen;
-                  return (
-                    <li key={n.id}>
-                      <button
-                        type="button"
-                        onClick={() => onItemClick(n)}
-                        style={{
-                          display: 'flex',
-                          gap: 12,
-                          alignItems: 'flex-start',
-                          width: '100%',
-                          padding: '12px 14px',
-                          border: 'none',
-                          background: unread ? 'rgba(0,180,216,0.05)' : '#fff',
-                          borderBottom: '1px solid #f1f5f9',
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                          transition: 'background 0.15s',
-                        }}
-                        onMouseEnter={e => (e.currentTarget.style.background = '#f6f9fc')}
-                        onMouseLeave={e => (e.currentTarget.style.background = unread ? 'rgba(0,180,216,0.05)' : '#fff')}
-                      >
-                        <div style={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 10,
-                          background: `${n.accent}14`,
-                          color: n.accent,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: 16,
-                          flexShrink: 0,
-                        }}>
-                          {n.icon}
-                        </div>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{
-                            fontSize: 13,
-                            fontWeight: unread ? 800 : 600,
-                            color: '#0f172a',
-                            lineHeight: 1.35,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}>
-                            {n.title}
-                          </div>
-                          <div style={{
-                            fontSize: 12,
-                            color: '#64748b',
-                            marginTop: 2,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}>
-                            {n.subtitle}
-                          </div>
-                          <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 4, fontWeight: 600 }}>
+              ) : (
+                <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+                  {visible.map(n => {
+                    const unread = n.eventTime > lastSeen;
+                    const Icon = n.icon;
+                    return (
+                      <li key={n.id} className="nb-li">
+                        <button type="button" className="nb-item" onClick={() => onItemClick(n)}>
+                          <span className="nb-ico" style={{ background: `${n.accent}14`, color: n.accent }}>
+                            <Icon size={19} />
+                          </span>
+                          <span style={{ flex: 1, minWidth: 0 }}>
+                            <span className="nb-title" style={{ display: 'block', fontWeight: unread ? 700 : 600 }}>{n.title}</span>
+                            <span className="nb-sub" style={{ display: 'block' }}>{n.subtitle}</span>
+                          </span>
+                          <span className="nb-time">
                             {formatRelative(n.eventTime)}
-                          </div>
-                        </div>
-                        {unread && (
-                          <span style={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: '50%',
-                            background: n.accent,
-                            flexShrink: 0,
-                            marginTop: 6,
-                          }} />
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        </motion.div>
-      )}
+                            {unread && <span className="nb-dot" />}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </motion.div>
+        )}
       </AnimatePresence>
     </div>
   );

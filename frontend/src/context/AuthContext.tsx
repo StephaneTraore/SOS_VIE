@@ -5,6 +5,7 @@ import { authService } from '../services/authService';
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
+  /** Only true while the stored session is checked at startup: the routes replace the whole page with a loader meanwhile. */
   isLoading: boolean;
   login: (identifier: string, password: string) => Promise<void>;
   logout: () => void;
@@ -44,15 +45,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(async (identifier: string, password: string) => {
-    setIsLoading(true);
-    try {
-      const { token, user: u } = await authService.login(identifier, password);
-      localStorage.setItem('sos_token', token);
-      localStorage.setItem('sos_user', JSON.stringify(u));
-      setUser(u);
-    } finally {
-      setIsLoading(false);
-    }
+    const { token, user: u } = await authService.login(identifier, password);
+    localStorage.setItem('sos_token', token);
+    localStorage.setItem('sos_user', JSON.stringify(u));
+    setUser(u);
   }, []);
 
   const logout = useCallback(() => {
@@ -62,24 +58,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(async (data: RegisterData) => {
-    setIsLoading(true);
-    try {
-      const payload = {
-        firstName: data.firstName,
-        lastName: data.lastName,
-        email: data.loginMethod !== 'phone' ? data.email : undefined,
-        phone: data.phone || undefined,
-        password: data.password,
-        loginMethod: data.loginMethod,
-        role: data.role,
-      };
-      const { token, user: u } = await authService.register(payload);
-      localStorage.setItem('sos_token', token);
-      localStorage.setItem('sos_user', JSON.stringify(u));
-      setUser(u);
-    } finally {
-      setIsLoading(false);
-    }
+    const payload = {
+      firstName: data.firstName,
+      lastName: data.lastName,
+      email: data.loginMethod !== 'phone' ? data.email : undefined,
+      phone: data.phone || undefined,
+      password: data.password,
+      loginMethod: data.loginMethod,
+      role: data.role,
+    };
+    const { token, user: u } = await authService.register(payload);
+    localStorage.setItem('sos_token', token);
+    localStorage.setItem('sos_user', JSON.stringify(u));
+    setUser(u);
   }, []);
 
   return (

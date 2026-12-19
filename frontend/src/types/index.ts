@@ -21,8 +21,9 @@ export interface User {
 }
 
 export interface Location {
-  lat: number;
-  lng: number;
+  /** Null when the alert was sent without GPS coordinates. */
+  lat: number | null;
+  lng: number | null;
   address: string;
   city: string;
 }

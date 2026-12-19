@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { MapPinOff } from 'lucide-react';
 import { useGoogleMaps } from '../../hooks/useGoogleMaps';
 
 export interface MapMarker {
@@ -87,7 +88,7 @@ function makeMarkerIcon(google: any, m: MapMarker, isSelected: boolean) {
         </filter>
       </defs>
       <circle cx="${px / 2}" cy="${px / 2}" r="${px / 2 - 3}" fill="${color}" stroke="white" stroke-width="3" filter="url(#shadow)"/>
-      <text x="${px / 2}" y="${px / 2 + 5}" font-size="${Math.round(px * 0.5)}" text-anchor="middle" font-family="Apple Color Emoji, Segoe UI Emoji, sans-serif">${iconText}</text>
+      <text x="${px / 2}" y="${px / 2 + 5}" font-size="${Math.round(px * 0.5)}" text-anchor="middle" fill="#ffffff" font-weight="700" font-family="Inter, Apple Color Emoji, Segoe UI Emoji, sans-serif">${iconText}</text>
     </svg>
   `.trim();
   return {
@@ -386,8 +387,7 @@ export default function GoogleMap({
             alignItems: 'center',
             justifyContent: 'center',
             gap: 14,
-            background:
-              'linear-gradient(135deg, #e0f7fa 0%, #f5f9fc 100%)',
+            background: '#f5f9fc',
             color: '#475569',
           }}
         >
@@ -418,12 +418,12 @@ export default function GoogleMap({
             justifyContent: 'center',
             padding: 24,
             gap: 12,
-            background: 'linear-gradient(135deg, #fff 0%, #fef2f2 100%)',
+            background: '#fff',
             color: '#dc2626',
             textAlign: 'center',
           }}
         >
-          <div style={{ fontSize: 36 }}>🗺️</div>
+          <MapPinOff size={34} />
           <div style={{ fontSize: 14, fontWeight: 800 }}>Impossible de charger Google Maps</div>
           <div style={{ fontSize: 12, color: '#64748b', maxWidth: 420 }}>{error}</div>
           <div style={{ fontSize: 11, color: '#94a3b8' }}>

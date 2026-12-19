@@ -11,6 +11,8 @@ interface CreateAlertData {
   priority: AlertPriority;
   address: string;
   city: string;
+  lat?: number;
+  lng?: number;
   citizenId: string;
   citizenFirstName?: string;
   citizenLastName?: string;
@@ -22,9 +24,12 @@ interface CreateAlertData {
 interface AlertContextType {
   alerts: Alert[];
   isLoading: boolean;
+  /** Why the last load failed; null once the alerts are loaded. */
+  loadError: string | null;
   createAlert: (data: CreateAlertData) => Promise<Alert>;
   updateAlertStatus: (id: string, status: AlertStatus, notes?: string) => void;
-  assignAlert: (alertId: string, responderId: string, responder?: User) => void;
+  /** Resolves to false when the server refused the assignment. */
+  assignAlert: (alertId: string, responderId: string, responder?: User) => Promise<boolean>;
   getMyAlerts: (userId: string) => Alert[];
   getActiveAlerts: () => Alert[];
   getAlertsByService: (service: ServiceType) => Alert[];
@@ -37,6 +42,7 @@ export function AlertProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchAlerts = useCallback(async () => {
     if (!user) return;
@@ -46,8 +52,10 @@ export function AlertProvider({ children }: { children: ReactNode }) {
         ? await alertService.getMy()
         : await alertService.getAll();
       setAlerts(data);
-    } catch {
-      // Backend not available — keep empty state silently
+      setLoadError(null);
+    } catch (err: any) {
+      // Keep what is already displayed; the layouts show the error with a retry button
+      setLoadError(err?.message || 'Réessayez dans un instant.');
     } finally {
       setIsLoading(false);
     }
@@ -65,6 +73,8 @@ export function AlertProvider({ children }: { children: ReactNode }) {
       priority: data.priority,
       address: data.address,
       city: data.city,
+      lat: data.lat,
+      lng: data.lng,
       facilityId: data.facilityId,
     });
     setAlerts(prev => [alert, ...prev]);
@@ -95,11 +105,15 @@ export function AlertProvider({ children }: { children: ReactNode }) {
         ? { ...a, status: 'assigned' as AlertStatus, responder: responder ?? a.responder, updatedAt: new Date().toISOString() }
         : a)
     );
-    alertService.assign(alertId, responderId)
-      .then(updated => setAlerts(prev => prev.map(a => a.id === alertId ? updated : a)))
+    return alertService.assign(alertId, responderId)
+      .then(updated => {
+        setAlerts(prev => prev.map(a => a.id === alertId ? updated : a));
+        return true;
+      })
       .catch((err: any) => {
         setAlerts(previous);
         toast.error(err?.message || 'Impossible d\'assigner l\'alerte');
+        return false;
       });
   }, [alerts]);
 
@@ -117,7 +131,7 @@ export function AlertProvider({ children }: { children: ReactNode }) {
 
   return (
     <AlertContext.Provider value={{
-      alerts, isLoading,
+      alerts, isLoading, loadError,
       createAlert, updateAlertStatus, assignAlert,
       getMyAlerts, getActiveAlerts, getAlertsByService,
       refreshAlerts: fetchAlerts,

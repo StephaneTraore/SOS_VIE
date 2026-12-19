@@ -34,8 +34,8 @@ export const normalizeAlert = (a: any): Alert => ({
   description: a.description,
   service: a.service,
   location: {
-    lat: a.location?.lat ?? 9.537,
-    lng: a.location?.lng ?? -13.6773,
+    lat: a.location?.lat ?? null,
+    lng: a.location?.lng ?? null,
     address: a.location?.address || '',
     city: a.location?.city || 'Conakry',
   },

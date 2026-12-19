@@ -445,3 +445,23 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .type-grid { grid-template-columns: repeat(2, 1fr) !important; }
   .landing-stats { grid-template-columns: repeat(2, 1fr) !important; }
 }
+
+/* Phones: list tables become stacked rows (title on its own line, details below) */
+@media (max-width: 760px) {
+  .m-cards.m-cards, .m-cards.m-cards tbody { display: block; }
+  .m-cards.m-cards thead { display: none; }
+  .m-cards.m-cards tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 13px 16px; border-bottom: 1px solid #e2e8f0; }
+  .m-cards.m-cards td { min-width: 0; max-width: 100% !important; padding: 0; border: none; overflow-wrap: anywhere; }
+  .m-cards.m-cards td:not(.cz-hide-sm) { display: block; }
+  .m-cards.m-cards td:first-child { flex: 0 0 100%; }
+  .m-cards.m-cards td:last-child { margin-left: auto; }
+  .m-cards.m-cards td:last-child button { min-width: 40px; min-height: 40px; }
+  .m-cards.cz-table tr { padding: 13px 4px; }
+  .m-cards.cz-table .cz-file { max-width: none; }
+}
+
+/* iOS zooms into any field whose text is smaller than 16px */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px !important; }
+  input::placeholder, textarea::placeholder { font-size: 14px; }
+}

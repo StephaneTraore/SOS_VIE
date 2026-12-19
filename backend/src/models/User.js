@@ -7,7 +7,7 @@ const userSchema = new mongoose.Schema(
     lastName:  { type: String, required: true, trim: true },
     email:     { type: String, unique: true, sparse: true, lowercase: true, trim: true },
     phone:     { type: String, unique: true, sparse: true, trim: true },
-    password:  { type: String, required: true, minlength: 6 },
+    password:  { type: String, required: true, minlength: 8 },
     role: {
       type: String,
       enum: ['citizen', 'responder', 'admin', 'admin_police', 'admin_hospital', 'admin_fire', 'police', 'hospital', 'fire'],

@@ -58,7 +58,7 @@ const seed = async () => {
     await User.create(u);
   }
 
-  console.log('\n✅ Seed terminé avec succès !');
+  console.log('\n Seed terminé avec succès !');
   console.log('\nComptes disponibles :');
   seedUsers.forEach(u => {
     const fName = u.facilityName ? ` [${u.facilityName}]` : '';

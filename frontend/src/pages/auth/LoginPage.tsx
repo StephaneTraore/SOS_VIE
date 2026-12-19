@@ -1,11 +1,27 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Mail, Smartphone, Lock, Eye, EyeOff, ArrowLeft, Phone } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import Logo from '../../components/common/Logo';
+import EmergencyIllustration from '../../components/common/EmergencyIllustration';
+
+const C = {
+  primary: '#0369A1',
+  primaryHover: '#075985',
+  field: '#e0f2fe',
+  fieldFocus: '#bae6fd',
+  ink: '#0f172a',
+  inkMuted: '#64748b',
+  paper: '#f1f5f9',
+  red: '#dc2626',
+};
+
+const GRID = 'linear-gradient(rgba(14,165,233,0.22) 1px, transparent 1px), linear-gradient(90deg, rgba(14,165,233,0.22) 1px, transparent 1px)';
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { login, isLoading } = useAuth();
+  const { login } = useAuth();
+  const [submitting, setSubmitting] = useState(false);
   const [loginMethod, setLoginMethod] = useState<'email' | 'phone'>('email');
   const [form, setForm] = useState({ email: '', phone: '', password: '' });
   const [error, setError] = useState('');
@@ -16,156 +32,179 @@ export default function LoginPage() {
     setError('');
     const identifier = loginMethod === 'phone' ? form.phone : form.email;
     if (!identifier) return setError(loginMethod === 'phone' ? 'Entrez votre numéro de téléphone' : 'Entrez votre email');
+    setSubmitting(true);
     try {
       await login(identifier, form.password);
     } catch (err: any) {
       setError(err.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
+  const IdIcon = loginMethod === 'email' ? Mail : Smartphone;
+
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', background: '#020d1a', fontFamily: 'Inter, sans-serif' }}>
+    <div className="lg-page">
       <style>{`
-        @keyframes slideInLeft { from { opacity:0; transform:translateX(-40px); } to { opacity:1; transform:translateX(0); } }
-        @keyframes slideInRight { from { opacity:0; transform:translateX(40px); } to { opacity:1; transform:translateX(0); } }
-        @keyframes spin { to { transform:rotate(360deg); } }
-        @keyframes float { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-10px);} }
-        .login-left { flex:1; display:flex; align-items:center; justify-content:center; padding:40px; }
-        .login-right { width:440px; display:flex; align-items:center; justify-content:center; padding:40px 32px; background:#fff; }
-        .input-field:focus { border-color:#0096C7 !important; }
-        @media(max-width:768px){
-          .login-left { display:none !important; }
-          .login-right { width:100% !important; padding:28px 20px !important; background:#fff; }
-          .show-mobile { display:flex !important; }
+        @keyframes lgIn { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:none; } }
+        @keyframes lgSpin { to { transform:rotate(360deg); } }
+
+        .lg-page { min-height:100vh; display:flex; align-items:center; justify-content:flex-end; gap:clamp(24px, 4vw, 64px); padding:32px clamp(16px, 3vw, 48px); background:${C.paper}; font-family:Inter, sans-serif; position:relative; box-sizing:border-box; }
+        .lg-page::before { content:''; position:absolute; inset:0; background-image:${GRID}; background-size:50px 50px; pointer-events:none; }
+
+        /* Illustration filling the left side of the page */
+        .lg-illu { position:relative; flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; animation: lgIn .5s ease both; }
+
+        /* Login card, pushed to the right */
+        .lg-card { position:relative; width:100%; max-width:820px; min-height:540px; display:flex; background:#fff; border-radius:28px; overflow:hidden; box-shadow:0 24px 60px rgba(15,23,42,0.10); animation: lgIn .5s .1s ease both; }
+
+        /* Card left blue panel with curved right edge */
+        .lg-side { position:relative; width:44%; flex-shrink:0; color:#fff; display:flex; align-items:center; justify-content:center; padding:48px 56px 48px 36px; }
+        .lg-side::before { content:''; position:absolute; inset:0; background:${C.primary}; border-radius:0 50% 50% 0 / 0 50% 50% 0; }
+        .lg-side > * { position:relative; }
+        .lg-accent { position:absolute; top:-120px; right:-120px; width:220px; height:220px; border-radius:50%; background:${C.primary}; }
+
+        .lg-form { flex:1; display:flex; align-items:center; justify-content:center; padding:48px 40px; position:relative; }
+
+        .lg-outline { padding:12px 40px; border-radius:999px; border:1.5px solid rgba(255,255,255,0.8); background:transparent; color:#fff; font-size:13px; font-weight:600; letter-spacing:1px; text-transform:uppercase; cursor:pointer; transition: background-color .15s ease, color .15s ease; }
+        .lg-outline:hover { background:#fff; color:${C.primary}; }
+
+        .lg-field { position:relative; }
+        .lg-field svg.lg-ico { position:absolute; left:20px; top:50%; transform:translateY(-50%); color:${C.primary}; pointer-events:none; }
+        .lg-input { width:100%; box-sizing:border-box; padding:15px 48px 15px 50px; border-radius:999px; border:1.5px solid transparent; background:${C.field}; font-size:14px; color:${C.ink}; outline:none; transition: border-color .15s ease, background-color .15s ease; }
+        .lg-input::placeholder { color:#5b8db0; }
+        .lg-input:focus { border-color:${C.primary}; background:#fff; }
+
+        .lg-submit { padding:14px 56px; border-radius:999px; border:none; background:${C.primary}; color:#fff; font-size:14px; font-weight:700; letter-spacing:1px; text-transform:uppercase; cursor:pointer; display:inline-flex; align-items:center; gap:8px; transition: background-color .15s ease; }
+        .lg-submit:hover:not(:disabled) { background:${C.primaryHover}; }
+        .lg-submit:disabled { opacity:.7; cursor:not-allowed; }
+
+        .lg-tab { flex:1; padding:9px; border-radius:999px; border:none; font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; transition: background-color .15s ease, color .15s ease; }
+
+        .lg-home { margin-top:16px; display:inline-flex; align-items:center; gap:6px; padding:0; border:none; background:none; color:${C.primary}; font-size:14px; font-weight:600; cursor:pointer; }
+        .lg-link { background:none; border:none; padding:0; cursor:pointer; font:inherit; }
+        .lg-mobile-only { display:none; }
+
+        @media (max-width: 1100px) {
+          .lg-page { justify-content:center; }
+          .lg-illu { display:none; }
         }
-        .show-mobile { display:none; }
+        @media (max-width: 800px) {
+          .lg-card { flex-direction:column; max-width:420px; min-height:0; }
+          .lg-side { width:100%; padding:40px 24px 56px; }
+          .lg-accent { display:none; }
+          .lg-form { padding:32px 24px 40px; }
+          .lg-side::before { border-radius:0 0 50% 50% / 0 0 40px 40px; }
+          .lg-side-desktop { display:none !important; }
+          .lg-mobile-only { display:block; }
+        }
       `}</style>
 
-      {/* ── Left panel ── */}
-      <div className="login-left" style={{ position: 'relative', overflow: 'hidden', background: 'linear-gradient(135deg, #020d1a 0%, #03254c 50%, #023e8a 100%)' }}>
-        {/* Glows */}
-        <div style={{ position: 'absolute', top: '10%', left: '5%', width: 500, height: 500, borderRadius: '50%', background: 'radial-gradient(circle, rgba(0,150,199,0.2) 0%, transparent 65%)', filter: 'blur(30px)', pointerEvents: 'none' }} />
-        <div style={{ position: 'absolute', bottom: '5%', right: '0%', width: 400, height: 400, borderRadius: '50%', background: 'radial-gradient(circle, rgba(72,202,228,0.12) 0%, transparent 65%)', filter: 'blur(30px)', pointerEvents: 'none' }} />
-        <div style={{ position: 'absolute', inset: 0, backgroundImage: 'linear-gradient(rgba(0,150,199,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(0,150,199,0.04) 1px, transparent 1px)', backgroundSize: '50px 50px' }} />
-
-        <div style={{ position: 'relative', textAlign: 'center', color: 'white', animation: 'slideInLeft 0.6s ease', padding: '0 40px', maxWidth: 420 }}>
-          {/* Logo ring */}
-          <div style={{ width: 110, height: 110, borderRadius: '50%', margin: '0 auto 28px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,0.06)', boxShadow: '0 0 0 20px rgba(0,150,199,0.12), 0 0 0 40px rgba(0,150,199,0.06)', animation: 'float 4s ease-in-out infinite' }}>
-            <Logo size={96} shadow />
-          </div>
-
-          <h1 style={{ fontSize: 52, fontWeight: 900, lineHeight: 1.05, letterSpacing: -2, marginBottom: 12 }}>
-            SOS
-            <br />
-            <span style={{ background: 'linear-gradient(135deg, #48CAE4, #0096C7)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>VIE</span>
-          </h1>
-          <p style={{ color: '#90a4b8', fontSize: 15, lineHeight: 1.7, marginBottom: 36, maxWidth: 300, margin: '0 auto 36px' }}>
-            Système national de gestion des urgences — Guinée
-          </p>
-
-          <div style={{ display: 'inline-block', padding: '18px 32px', background: 'rgba(0,150,199,0.12)', border: '1px solid rgba(0,180,216,0.25)', borderRadius: 16 }}>
-            <div style={{ fontSize: 11, color: '#48CAE4', fontWeight: 800, letterSpacing: 2, marginBottom: 6 }}>NUMÉRO D'URGENCE</div>
-            <div style={{ fontSize: 48, fontWeight: 900, color: '#0096C7', letterSpacing: 3, lineHeight: 1 }}>18</div>
-          </div>
-
-          {/* Service badges */}
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 32, flexWrap: 'wrap' }}>
-            {[{ icon: '🚔', label: 'Police' }, { icon: '🏥', label: 'Hôpital' }, { icon: '🚒', label: 'Pompiers' }].map(s => (
-              <div key={s.label} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 14px', borderRadius: 20, background: 'rgba(0,150,199,0.1)', border: '1px solid rgba(0,180,216,0.2)', fontSize: 12, color: '#90e0ef', fontWeight: 600 }}>
-                {s.icon} {s.label}
-              </div>
-            ))}
-          </div>
-        </div>
+      {/* ── Illustration (page left) ── */}
+      <div className="lg-illu">
+        <EmergencyIllustration />
+        <h1 style={{ fontSize: 'clamp(26px, 2.4vw, 36px)', fontWeight: 800, letterSpacing: -1, color: C.ink, margin: '32px 0 10px' }}>
+          Une alerte, une position,<br /><span style={{ color: C.primary }}>des secours en route.</span>
+        </h1>
+        <p style={{ fontSize: 15, color: C.inkMuted, lineHeight: 1.6, margin: 0, maxWidth: 420 }}>
+          Plateforme nationale de gestion des urgences en Guinée.
+        </p>
       </div>
 
-      {/* ── Right panel ── */}
-      <div className="login-right">
-        <div style={{ width: '100%', maxWidth: 360, animation: 'slideInRight 0.6s ease' }}>
+      <div className="lg-card">
+        {/* ── Card left panel ── */}
+        <div className="lg-side">
+          <div style={{ textAlign: 'center', maxWidth: 280, width: '100%' }}>
+            <div style={{ width: 84, height: 84, borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
+              <Logo size={60} shadow={false} />
+            </div>
+            <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: -0.3 }}>SOS VIE</div>
+            <div style={{ fontSize: 10, letterSpacing: 3, opacity: 0.8, marginBottom: 32 }}>GUINÉE</div>
 
-          {/* Mobile logo */}
-          <div className="show-mobile" style={{ justifyContent: 'center', marginBottom: 28 }}>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ margin: '0 auto 10px', display: 'inline-flex' }}><Logo size={56} /></div>
-              <div style={{ fontSize: 18, fontWeight: 900, color: '#1a202c' }}>SOS VIE</div>
+            <div className="lg-side-desktop">
+              <h2 style={{ fontSize: 30, fontWeight: 700, letterSpacing: -0.6, margin: '0 0 12px' }}>Bon retour !</h2>
+              <p style={{ fontSize: 14, lineHeight: 1.6, opacity: 0.85, margin: '0 0 36px' }}>
+                Pas encore de compte ?<br />Inscrivez-vous pour signaler une urgence en quelques secondes.
+              </p>
+              <button className="lg-outline" onClick={() => navigate('/register')}>Créer un compte</button>
+
+              <div style={{ marginTop: 48, fontSize: 11, opacity: 0.8, display: 'flex', justifyContent: 'center', gap: 10, alignItems: 'center' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Phone size={11} /> URGENCE <strong>18</strong></span>
+              </div>
             </div>
           </div>
+        </div>
 
-          <div style={{ marginBottom: 24 }}>
-            <h2 style={{ fontSize: 26, fontWeight: 900, color: '#1a202c', marginBottom: 5, letterSpacing: -0.5 }}>Bienvenue 👋</h2>
-            <p style={{ color: '#6b8fa8', fontSize: 14 }}>Connectez-vous à votre espace sécurisé</p>
-          </div>
+        <div className="lg-accent" aria-hidden />
 
-          {error && (
-            <div style={{ padding: '11px 14px', background: '#fff5f5', border: '1px solid #feb2b2', borderRadius: 10, marginBottom: 18, fontSize: 13, color: '#c53030', display: 'flex', alignItems: 'center', gap: 8 }}>
-              ⚠️ {error}
-            </div>
-          )}
+        {/* ── Form ── */}
+        <div className="lg-form">
+          <div style={{ width: '100%', maxWidth: 340, textAlign: 'center' }}>
+            <h2 style={{ fontSize: 32, fontWeight: 800, color: C.primary, letterSpacing: -1, margin: '0 0 6px' }}>Bienvenue</h2>
+            <p style={{ fontSize: 14, color: C.inkMuted, margin: '0 0 28px' }}>Connectez-vous à votre compte pour continuer</p>
 
-          {/* Toggle */}
-          <div style={{ display: 'flex', gap: 5, marginBottom: 18, background: '#f0f9ff', padding: 4, borderRadius: 12, border: '1px solid #d1e8f0' }}>
-            {[{ v: 'email', icon: '📧', label: 'Email' }, { v: 'phone', icon: '📱', label: 'Téléphone' }].map(m => (
-              <button key={m.v} type="button" onClick={() => setLoginMethod(m.v as 'email' | 'phone')}
-                style={{ flex: 1, padding: '9px', borderRadius: 9, border: 'none', background: loginMethod === m.v ? '#0096C7' : 'transparent', color: loginMethod === m.v ? '#fff' : '#6b8fa8', fontSize: 13, fontWeight: loginMethod === m.v ? 700 : 500, cursor: 'pointer', boxShadow: loginMethod === m.v ? '0 2px 8px rgba(0,150,199,0.35)' : 'none', transition: 'all 0.2s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                {m.icon} {m.label}
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {loginMethod === 'email' ? (
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 700, color: '#4a5568', display: 'block', marginBottom: 6 }}>Adresse email</label>
-                <div style={{ position: 'relative' }}>
-                  <span style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', fontSize: 15 }}>📧</span>
-                  <input type="email" value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} placeholder="votre@email.com"
-                    className="input-field"
-                    style={{ width: '100%', padding: '12px 14px 12px 42px', border: '1.5px solid #d1e8f0', borderRadius: 10, fontSize: 14, color: '#1a202c', outline: 'none', background: '#f0f9ff', boxSizing: 'border-box' }}
-                    onFocus={e => e.target.style.borderColor = '#0096C7'} onBlur={e => e.target.style.borderColor = '#d1e8f0'} />
-                </div>
-              </div>
-            ) : (
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 700, color: '#4a5568', display: 'block', marginBottom: 6 }}>Numéro de téléphone</label>
-                <div style={{ position: 'relative' }}>
-                  <span style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', fontSize: 15 }}>📱</span>
-                  <input type="tel" value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} placeholder="+224 628 00 00 00"
-                    className="input-field"
-                    style={{ width: '100%', padding: '12px 14px 12px 42px', border: '1.5px solid #d1e8f0', borderRadius: 10, fontSize: 14, color: '#1a202c', outline: 'none', background: '#f0f9ff', boxSizing: 'border-box' }}
-                    onFocus={e => e.target.style.borderColor = '#0096C7'} onBlur={e => e.target.style.borderColor = '#d1e8f0'} />
-                </div>
-              </div>
+            {error && (
+              <p role="alert" style={{ margin: '0 0 16px', color: C.red, fontSize: 13.5, fontWeight: 500, textAlign: 'center' }}>{error}</p>
             )}
 
-            <div>
-              <label style={{ fontSize: 12, fontWeight: 700, color: '#4a5568', display: 'block', marginBottom: 6 }}>Mot de passe</label>
-              <div style={{ position: 'relative' }}>
-                <span style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', fontSize: 15 }}>🔒</span>
-                <input type={showPwd ? 'text' : 'password'} required value={form.password} onChange={e => setForm(p => ({ ...p, password: e.target.value }))} placeholder="••••••••"
-                  className="input-field"
-                  style={{ width: '100%', padding: '12px 44px 12px 42px', border: '1.5px solid #d1e8f0', borderRadius: 10, fontSize: 14, color: '#1a202c', outline: 'none', background: '#f0f9ff', boxSizing: 'border-box' }}
-                  onFocus={e => e.target.style.borderColor = '#0096C7'} onBlur={e => e.target.style.borderColor = '#d1e8f0'} />
-                <button type="button" onClick={() => setShowPwd(!showPwd)} style={{ position: 'absolute', right: 13, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', fontSize: 15, cursor: 'pointer', color: '#6b8fa8' }}>
-                  {showPwd ? '🙈' : '👁️'}
-                </button>
-              </div>
+            {/* Email / phone toggle */}
+            <div style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 999, background: C.paper, marginBottom: 16 }}>
+              {([
+                { v: 'email', icon: Mail, label: 'Email' },
+                { v: 'phone', icon: Smartphone, label: 'Téléphone' },
+              ] as const).map(({ v, icon: Icon, label }) => {
+                const on = loginMethod === v;
+                return (
+                  <button key={v} type="button" className="lg-tab" onClick={() => setLoginMethod(v)}
+                    style={{ background: on ? '#fff' : 'transparent', color: on ? C.primary : C.inkMuted, fontWeight: on ? 600 : 500 }}>
+                    <Icon size={14} /> {label}
+                  </button>
+                );
+              })}
             </div>
 
-            <button type="submit" disabled={isLoading}
-              style={{ marginTop: 4, padding: '14px', borderRadius: 12, border: 'none', background: 'linear-gradient(135deg, #0096C7, #0077B6)', color: 'white', fontSize: 15, fontWeight: 700, cursor: isLoading ? 'not-allowed' : 'pointer', opacity: isLoading ? 0.75 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: '0 6px 20px rgba(0,150,199,0.4)', transition: 'all 0.2s' }}>
-              {isLoading
-                ? <><span style={{ width: 18, height: 18, border: '2px solid white', borderTopColor: 'transparent', borderRadius: '50%', display: 'inline-block', animation: 'spin 0.7s linear infinite' }} /> Connexion...</>
-                : '🔓 Se connecter'}
-            </button>
-          </form>
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="lg-field">
+                <IdIcon size={17} className="lg-ico" />
+                {loginMethod === 'email' ? (
+                  <input key="email" type="email" className="lg-input" placeholder="Adresse email" aria-label="Adresse email"
+                    value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} />
+                ) : (
+                  <input key="phone" type="tel" className="lg-input" placeholder="+224 628 00 00 00" aria-label="Numéro de téléphone"
+                    value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} />
+                )}
+              </div>
 
-          <p style={{ textAlign: 'center', fontSize: 13, color: '#6b8fa8', marginTop: 20 }}>
-            Pas encore de compte ?{' '}
-            <button onClick={() => navigate('/register')} style={{ background: 'none', border: 'none', color: '#0096C7', fontWeight: 700, cursor: 'pointer', fontSize: 13 }}>S'inscrire</button>
-          </p>
-          <p style={{ textAlign: 'center', marginTop: 6 }}>
-            <button onClick={() => navigate('/')} style={{ background: 'none', border: 'none', color: '#a0aec0', cursor: 'pointer', fontSize: 12 }}>← Retour à l'accueil</button>
-          </p>
+              <div className="lg-field">
+                <Lock size={17} className="lg-ico" />
+                <input type={showPwd ? 'text' : 'password'} required className="lg-input" placeholder="Mot de passe" aria-label="Mot de passe"
+                  value={form.password} onChange={e => setForm(p => ({ ...p, password: e.target.value }))} />
+                <button type="button" onClick={() => setShowPwd(s => !s)} aria-label={showPwd ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  style={{ position: 'absolute', right: 18, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: C.primary, display: 'flex', padding: 0 }}>
+                  {showPwd ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+
+              <div style={{ marginTop: 14 }}>
+                <button type="submit" className="lg-submit" disabled={submitting}>
+                  {submitting
+                    ? <><span style={{ width: 16, height: 16, border: '2px solid #fff', borderTopColor: 'transparent', borderRadius: '50%', display: 'inline-block', animation: 'lgSpin .7s linear infinite' }} /> Connexion…</>
+                    : 'Se connecter'}
+                </button>
+              </div>
+            </form>
+
+            <p style={{ fontSize: 14, color: C.inkMuted, marginTop: 24 }}>
+              Pas encore de compte ?{' '}
+              <button className="lg-link" onClick={() => navigate('/register')} style={{ color: C.primary, fontWeight: 700 }}>S'inscrire</button>
+            </p>
+
+            <button type="button" className="lg-home" onClick={() => navigate('/')}>
+              <ArrowLeft size={16} /> Retour à l'accueil
+            </button>
+
+          </div>
         </div>
       </div>
     </div>

@@ -36,6 +36,8 @@ import PoliceDashboard from './pages/police/PoliceDashboard';
 import HospitalDashboard from './pages/hospital/HospitalDashboard';
 import FireDashboard from './pages/fire/FireDashboard';
 import ServiceAdminPage from './pages/admin/ServiceAdminPage';
+import DashboardLayout from './components/layout/DashboardLayout';
+import CitizenLayout from './components/layout/CitizenLayout';
 
 const roleDashboard: Record<string, string> = {
   citizen: '/citizen/dashboard',
@@ -88,12 +90,18 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/** Routes sharing a persistent layout get one animation key, so moving between them doesn't flash. */
+const SHELL_PREFIXES = ['/admin/', '/admin-police/', '/admin-hospital/', '/admin-fire/', '/police/', '/hospital/', '/fire/', '/citizen/', '/responder/'];
+function transitionKey(pathname: string) {
+  return SHELL_PREFIXES.find(p => pathname.startsWith(p)) ?? pathname;
+}
+
 function AppRoutes() {
   const location = useLocation();
   return (
     <AnimatePresence mode="wait">
       <motion.div
-        key={location.pathname}
+        key={transitionKey(location.pathname)}
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -4 }}
@@ -106,47 +114,66 @@ function AppRoutes() {
       <Route path="/register" element={<PublicRoute><RegisterPage /></PublicRoute>} />
 
       {/* Citizen routes */}
-      <Route path="/citizen/dashboard" element={<PrivateRoute roles={['citizen']}><CitizenDashboard /></PrivateRoute>} />
-      <Route path="/citizen/nearby" element={<PrivateRoute roles={['citizen']}><NearbyFacilitiesPage /></PrivateRoute>} />
-      <Route path="/citizen/alert" element={<PrivateRoute roles={['citizen']}><CreateAlertPage /></PrivateRoute>} />
-      <Route path="/citizen/history" element={<PrivateRoute roles={['citizen']}><AlertHistoryPage /></PrivateRoute>} />
-      <Route path="/citizen/profile" element={<PrivateRoute roles={['citizen']}><ProfilePage /></PrivateRoute>} />
+      <Route element={<PrivateRoute roles={['citizen']}><CitizenLayout /></PrivateRoute>}>
+        <Route path="/citizen/dashboard" element={<CitizenDashboard />} />
+        <Route path="/citizen/nearby" element={<NearbyFacilitiesPage />} />
+        <Route path="/citizen/alert" element={<CreateAlertPage />} />
+        <Route path="/citizen/history" element={<AlertHistoryPage />} />
+        <Route path="/citizen/profile" element={<ProfilePage />} />
+      </Route>
 
       {/* Responder routes */}
-      <Route path="/responder/dashboard" element={<PrivateRoute roles={['responder']}><ResponderDashboard /></PrivateRoute>} />
-      <Route path="/responder/alerts" element={<PrivateRoute roles={['responder']}><ActiveAlertsPage /></PrivateRoute>} />
-      <Route path="/responder/map" element={<PrivateRoute roles={['responder']}><MapPage /></PrivateRoute>} />
-      <Route path="/responder/profile" element={<PrivateRoute roles={['responder']}><ProfilePage /></PrivateRoute>} />
+      <Route element={<PrivateRoute roles={['responder']}><CitizenLayout /></PrivateRoute>}>
+        <Route path="/responder/dashboard" element={<ResponderDashboard />} />
+        <Route path="/responder/alerts" element={<ActiveAlertsPage />} />
+        <Route path="/responder/map" element={<MapPage />} />
+        <Route path="/responder/profile" element={<ProfilePage />} />
+      </Route>
 
       {/* Admin routes */}
-      <Route path="/admin/dashboard" element={<PrivateRoute roles={['admin']}><AdminDashboard /></PrivateRoute>} />
-      <Route path="/admin/alerts" element={<PrivateRoute roles={['admin']}><AdminAlertsPage /></PrivateRoute>} />
-      <Route path="/admin/users" element={<PrivateRoute roles={['admin']}><AdminUsersPage /></PrivateRoute>} />
-      <Route path="/admin/facilities" element={<PrivateRoute roles={['admin']}><AdminFacilitiesPage /></PrivateRoute>} />
-      <Route path="/admin/stats" element={<PrivateRoute roles={['admin']}><AdminStatsPage /></PrivateRoute>} />
+      {/* Persistent sidebar layout: only the page content changes between these routes */}
+      <Route element={<PrivateRoute roles={['admin']}><DashboardLayout /></PrivateRoute>}>
+        <Route path="/admin/dashboard" element={<AdminDashboard />} />
+        <Route path="/admin/alerts" element={<AdminAlertsPage />} />
+        <Route path="/admin/users" element={<AdminUsersPage />} />
+        <Route path="/admin/facilities" element={<AdminFacilitiesPage />} />
+        <Route path="/admin/stats" element={<AdminStatsPage />} />
+      </Route>
 
       {/* Service Admin routes */}
-      <Route path="/admin-police/dashboard" element={<PrivateRoute roles={['admin_police']}><ServiceAdminPage /></PrivateRoute>} />
-      <Route path="/admin-police/profile" element={<PrivateRoute roles={['admin_police']}><ProfilePage /></PrivateRoute>} />
-      <Route path="/admin-hospital/dashboard" element={<PrivateRoute roles={['admin_hospital']}><ServiceAdminPage /></PrivateRoute>} />
-      <Route path="/admin-hospital/profile" element={<PrivateRoute roles={['admin_hospital']}><ProfilePage /></PrivateRoute>} />
-      <Route path="/admin-fire/dashboard" element={<PrivateRoute roles={['admin_fire']}><ServiceAdminPage /></PrivateRoute>} />
-      <Route path="/admin-fire/profile" element={<PrivateRoute roles={['admin_fire']}><ProfilePage /></PrivateRoute>} />
+      <Route element={<PrivateRoute roles={['admin_police']}><DashboardLayout /></PrivateRoute>}>
+        <Route path="/admin-police/dashboard" element={<ServiceAdminPage />} />
+        <Route path="/admin-police/profile" element={<ProfilePage />} />
+      </Route>
+      <Route element={<PrivateRoute roles={['admin_hospital']}><DashboardLayout /></PrivateRoute>}>
+        <Route path="/admin-hospital/dashboard" element={<ServiceAdminPage />} />
+        <Route path="/admin-hospital/profile" element={<ProfilePage />} />
+      </Route>
+      <Route element={<PrivateRoute roles={['admin_fire']}><DashboardLayout /></PrivateRoute>}>
+        <Route path="/admin-fire/dashboard" element={<ServiceAdminPage />} />
+        <Route path="/admin-fire/profile" element={<ProfilePage />} />
+      </Route>
 
       {/* Police routes */}
-      <Route path="/police/dashboard" element={<PrivateRoute roles={['police']}><PoliceDashboard /></PrivateRoute>} />
-      <Route path="/police/incidents" element={<PrivateRoute roles={['police']}><PoliceDashboard /></PrivateRoute>} />
-      <Route path="/police/profile" element={<PrivateRoute roles={['police']}><ProfilePage /></PrivateRoute>} />
+      <Route element={<PrivateRoute roles={['police']}><DashboardLayout /></PrivateRoute>}>
+        <Route path="/police/dashboard" element={<PoliceDashboard />} />
+        <Route path="/police/incidents" element={<PoliceDashboard />} />
+        <Route path="/police/profile" element={<ProfilePage />} />
+      </Route>
 
       {/* Hospital routes */}
-      <Route path="/hospital/dashboard" element={<PrivateRoute roles={['hospital']}><HospitalDashboard /></PrivateRoute>} />
-      <Route path="/hospital/urgences" element={<PrivateRoute roles={['hospital']}><HospitalDashboard /></PrivateRoute>} />
-      <Route path="/hospital/profile" element={<PrivateRoute roles={['hospital']}><ProfilePage /></PrivateRoute>} />
+      <Route element={<PrivateRoute roles={['hospital']}><DashboardLayout /></PrivateRoute>}>
+        <Route path="/hospital/dashboard" element={<HospitalDashboard />} />
+        <Route path="/hospital/urgences" element={<HospitalDashboard />} />
+        <Route path="/hospital/profile" element={<ProfilePage />} />
+      </Route>
 
       {/* Fire routes */}
-      <Route path="/fire/dashboard" element={<PrivateRoute roles={['fire']}><FireDashboard /></PrivateRoute>} />
-      <Route path="/fire/interventions" element={<PrivateRoute roles={['fire']}><FireDashboard /></PrivateRoute>} />
-      <Route path="/fire/profile" element={<PrivateRoute roles={['fire']}><ProfilePage /></PrivateRoute>} />
+      <Route element={<PrivateRoute roles={['fire']}><DashboardLayout /></PrivateRoute>}>
+        <Route path="/fire/dashboard" element={<FireDashboard />} />
+        <Route path="/fire/interventions" element={<FireDashboard />} />
+        <Route path="/fire/profile" element={<ProfilePage />} />
+      </Route>
 
       {/* Fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,15 +1,21 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Building2, Check, Loader2, LocateFixed, LocateOff, MapPin, Phone, Send, Siren } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAlerts } from '../../context/AlertContext';
 import PageLayout from '../../components/layout/PageLayout';
+import { themeForRole } from '../../components/layout/DashboardLayout';
+import { CitizenStyles, priorities, typeIcons, INK, MUTED, LINE } from '../../components/citizen/citizenUi';
 import { AlertType, AlertPriority, Facility } from '../../types';
 import { facilityService } from '../../services/facilityService';
 import GoogleMap, { MapMarker } from '../../components/common/GoogleMap';
 import { getCurrentPosition } from '../../hooks/useGoogleMaps';
+import { getAlertLocation } from '../../utils/alertLocation';
+import { alertTypeLabels, alertTypeColors, priorityColors } from '../../utils/helpers';
 import toast from 'react-hot-toast';
 
 const CONAKRY = { lat: 9.5370, lng: -13.6773 };
+const GREEN = '#16a34a';
 
 const kmDist = (lat1: number, lng1: number, lat2: number, lng2: number) => {
   const dy = (lat2 - lat1) * 111;
@@ -23,36 +29,33 @@ type FacilityWithDist = Facility & { distance: number };
 const typeToFac: Record<string, FacType> = {
   medical: 'hospital', fire: 'fire', flood: 'fire', accident: 'police', violence: 'police',
 };
-const facConfig: Record<FacType, { icon: string; color: string; light: string; label: string }> = {
-  hospital: { icon: '🏥', color: '#2f855a', light: '#f0fff4', label: 'Cliniques & Hôpitaux' },
-  police:   { icon: '🚔', color: '#2b4694', light: '#ebf0ff', label: 'Postes de police' },
-  fire:     { icon: '🚒', color: '#c05621', light: '#fffaf0', label: 'Garnisons de sapeurs-pompiers' },
+const facConfig: Record<FacType, { letter: string; label: string }> = {
+  hospital: { letter: 'H', label: 'Hôpitaux et cliniques' },
+  police:   { letter: 'P', label: 'Postes de police' },
+  fire:     { letter: 'F', label: 'Casernes de pompiers' },
 };
-const typeConfig: Record<string, { icon: string; color: string; label: string }> = {
-  medical:  { icon: '🏥', color: '#0096C7', label: 'Urgence médicale' },
-  fire:     { icon: '🔥', color: '#dd6b20', label: 'Incendie' },
-  flood:    { icon: '🌊', color: '#2b6cb0', label: 'Inondation' },
-  accident: { icon: '🚗', color: '#d69e2e', label: 'Accident' },
-  violence: { icon: '⚠️', color: '#805ad5', label: 'Violence' },
-  other:    { icon: '🆘', color: '#718096', label: 'Autre urgence' },
-};
+const types: AlertType[] = ['medical', 'fire', 'accident', 'violence', 'flood'];
 
 export default function NearbyFacilitiesPage() {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const { user } = useAuth();
   const { createAlert } = useAlerts();
 
   const alertType = (params.get('type') || 'medical') as AlertType;
   const facType: FacType = typeToFac[alertType] || 'hospital';
   const fac = facConfig[facType];
-  const tConf = typeConfig[alertType] || typeConfig.other;
+  const color = alertTypeColors[alertType] || alertTypeColors.other;
 
   const [allFacilities, setAllFacilities] = useState<Facility[]>([]);
   const [facLoading, setFacLoading] = useState(true);
-
   const [userPos, setUserPos] = useState(CONAKRY);
-  const [gpsReady, setGpsReady] = useState(false);
+  const [gps, setGps] = useState<'loading' | 'on' | 'off'>('loading');
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [step, setStep] = useState<'map' | 'form'>('map');
+  const [loading, setLoading] = useState(false);
+  const [form, setForm] = useState({ description: '', priority: 'high' as AlertPriority, note: '' });
 
   useEffect(() => {
     facilityService.getAll()
@@ -64,7 +67,7 @@ export default function NearbyFacilitiesPage() {
   useEffect(() => {
     getCurrentPosition(CONAKRY).then(p => {
       setUserPos({ lat: p.lat, lng: p.lng });
-      setGpsReady(p.fromGPS);
+      setGps(p.fromGPS ? 'on' : 'off');
     });
   }, []);
 
@@ -75,51 +78,50 @@ export default function NearbyFacilitiesPage() {
       .sort((a, b) => a.distance - b.distance),
     [allFacilities, facType, userPos]
   );
+  // Looked up in the current list, so a facility of another service can never stay selected
+  const selected = facilities.find(f => f.id === selectedId) || null;
 
-  const [selected, setSelected] = useState<FacilityWithDist | null>(null);
-  const [step, setStep] = useState<'map' | 'form'>('map');
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState({ description: '', priority: 'high' as AlertPriority, note: '' });
-
-  const handleSelectFacility = (f: FacilityWithDist) => {
-    setSelected(f);
-    setSidebarOpen(false);
-  };
-
-  const markers = useMemo<MapMarker[]>(() => facilities.map((f, i) => ({
+  const markers = useMemo<MapMarker[]>(() => facilities.map(f => ({
     id: f.id,
     lat: f.lat,
     lng: f.lng,
-    icon: fac.icon,
-    color: fac.color,
+    icon: fac.letter,
+    color,
     title: f.name,
-    size: selected?.id === f.id ? 'lg' : 'md',
+    size: selectedId === f.id ? 'lg' : 'md',
     popup: (
-      <div style={{ minWidth: 180, maxWidth: 240, padding: '2px 4px 4px' }}>
-        <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', marginBottom: 4 }}>
-          {i === 0 ? '⭐ ' : ''}{f.name}
-        </div>
-        <div style={{ fontSize: 11, color: '#475569', marginBottom: 4 }}>📍 {f.address}</div>
-        <div style={{ fontSize: 11, color: fac.color, fontWeight: 700 }}>📏 {f.distance.toFixed(1)} km · {f.phone}</div>
+      <div style={{ minWidth: 160, maxWidth: 240, padding: '2px 4px 4px' }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: INK, marginBottom: 4 }}>{f.name}</div>
+        <div style={{ fontSize: 12, color: MUTED }}>{f.address}</div>
       </div>
     ),
-  })), [facilities, fac.color, fac.icon, selected]);
+  })), [facilities, color, fac.letter, selectedId]);
 
+  if (!user) return null;
+
+  const theme = themeForRole(user.role);
   const mapCenter = selected ? { lat: selected.lat, lng: selected.lng } : userPos;
+  // Distances are only meaningful from the citizen's real position
+  const distance = (f: FacilityWithDist) => (gps === 'on' ? `${f.distance.toFixed(1)} km` : null);
 
   const handleSubmit = async () => {
     if (!form.description.trim()) return toast.error('Décrivez la situation');
     if (!selected) return toast.error('Sélectionnez un établissement');
-    if (!user) return;
     setLoading(true);
     try {
+      // The citizen's position, not the facility's address
+      const location = await getAlertLocation(form.note);
+      if (!location) {
+        toast.error('Position introuvable. Précisez où vous êtes puis renvoyez.');
+        setLoading(false);
+        return;
+      }
       await createAlert({
         type: alertType,
-        title: `${tConf.label} — ${selected.name}`,
+        title: `${alertTypeLabels[alertType] || alertTypeLabels.other} — ${selected.name}`,
         description: form.description,
         priority: form.priority,
-        address: `${selected.address}${form.note ? ` (${form.note})` : ''}`,
+        ...location,
         city: 'Conakry',
         citizenId: user.id,
         citizenFirstName: user.firstName,
@@ -128,246 +130,164 @@ export default function NearbyFacilitiesPage() {
         citizenEmail: user.email,
         facilityId: selected.id,
       });
-      toast.success(`Alerte envoyée à ${selected.name} !`);
+      // Stays disabled until the redirect, so the alert cannot be sent twice
+      toast.success(`Alerte envoyée à ${selected.name}`);
       setTimeout(() => navigate('/citizen/history'), 2000);
     } catch (err: any) {
       toast.error(err?.message || 'Erreur lors de l\'envoi. Réessayez.');
-    } finally {
       setLoading(false);
     }
   };
 
+  const facilityInfo = (f: FacilityWithDist) => (
+    <span style={{ flex: 1, minWidth: 0 }}>
+      <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: INK }}>{f.name}</span>
+      <span className="nf-meta">
+        <span><MapPin size={12} /> {f.address}</span>
+        {f.phone && <span><Phone size={12} /> {f.phone}</span>}
+      </span>
+    </span>
+  );
+
+  const showForm = step === 'form' && selected;
+
   return (
     <PageLayout noPadding>
-      <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 64px)' }} className="page-enter">
+      <CitizenStyles theme={theme} />
 
-        {/* Top bar */}
-        <div style={{ background: '#fff', borderBottom: '1px solid #e2e8f0', padding: '12px 20px', display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0, zIndex: 10 }}>
-          <button onClick={() => step === 'form' ? setStep('map') : navigate('/citizen/dashboard')}
-            style={{ background: '#f7fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '6px 12px', fontSize: 13, cursor: 'pointer', color: '#4a5568', display: 'flex', alignItems: 'center', gap: 6 }}>
-            ← Retour
-          </button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 20 }}>{tConf.icon}</span>
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: '#1a202c' }}>{tConf.label}</div>
-              <div style={{ fontSize: 11, color: '#718096' }}>
-                {step === 'map' ? `Sélectionnez un établissement sur la carte` : `Remplissez le formulaire d'alerte`}
-              </div>
-            </div>
+      <div className={showForm ? 'ca-page' : 'nf-page'}>
+        {/* Title */}
+        <div className="cz-head" style={{ flexShrink: 0 }}>
+          <div className="cz-title">
+            <button type="button" className="cz-sq is-line" title="Retour" aria-label="Retour"
+              onClick={() => (showForm ? setStep('map') : navigate('/citizen/dashboard'))}>
+              <ArrowLeft size={18} />
+            </button>
+            <h1>{showForm ? 'Envoyer l\'alerte' : 'Secours à proximité'}</h1>
           </div>
-          {/* Step indicator */}
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
-            {[{ n: 1, label: 'Choisir' }, { n: 2, label: 'Alerter' }].map(s => (
-              <div key={s.n} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <div style={{ width: 22, height: 22, borderRadius: '50%', background: (step === 'map' ? 1 : 2) >= s.n ? fac.color : '#e2e8f0', color: (step === 'map' ? 1 : 2) >= s.n ? 'white' : '#a0aec0', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{s.n}</div>
-                <span style={{ fontSize: 11, color: (step === 'map' ? 1 : 2) >= s.n ? fac.color : '#a0aec0', fontWeight: 600 }}>{s.label}</span>
-                {s.n < 2 && <span style={{ color: '#e2e8f0', fontSize: 12 }}>›</span>}
-              </div>
-            ))}
-          </div>
+          <a href="tel:18" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, color: '#dc2626', textDecoration: 'none', fontSize: 14, fontWeight: 700 }}>
+            <Phone size={18} /> Danger immédiat ? Appelez le 18
+          </a>
         </div>
 
-        {step === 'map' ? (
-          /* ── MAP STEP ── */
-          <div style={{ flex: 1, display: 'flex', position: 'relative', overflow: 'hidden' }}>
+        {showForm ? (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 0', borderBottom: `1px solid ${LINE}` }}>
+              <span className="cz-badge" style={{ width: 36, height: 36, background: color }}><Building2 size={18} /></span>
+              {facilityInfo(selected)}
+              <button type="button" onClick={() => setStep('map')}
+                style={{ border: 'none', background: 'transparent', color: theme.primary, fontFamily: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                Changer
+              </button>
+            </div>
 
-            {/* Mobile toggle */}
-            <button className="map-toggle-btn"
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              style={{ position: 'absolute', top: 12, left: 12, zIndex: 60, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '8px 14px', fontSize: 13, fontWeight: 700, color: '#1a202c', cursor: 'pointer', alignItems: 'center', gap: 6, boxShadow: '0 2px 10px rgba(0,0,0,0.12)' }}>
-              {fac.icon} {facLoading ? '...' : `${facilities.length} établissements`}
-            </button>
-
-            {/* Sidebar backdrop */}
-            {sidebarOpen && (
-              <div onClick={() => setSidebarOpen(false)}
-                style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 49 }}
-                className="show-mobile" />
-            )}
-
-            {/* Sidebar */}
-            <div className={`map-sidebar${sidebarOpen ? ' open' : ''}`}
-              style={{ width: 320, background: '#fff', borderRight: '1px solid #e2e8f0', overflow: 'auto', flexShrink: 0, zIndex: 50 }}>
-              <div style={{ padding: '16px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <span style={{ fontSize: 16 }}>{fac.icon}</span>
-                  <h2 style={{ fontSize: 14, fontWeight: 800, color: '#1a202c' }}>{fac.label}</h2>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14, padding: '7px 10px', background: gpsReady ? '#f0fff4' : '#fffaf0', border: `1px solid ${gpsReady ? '#c6f6d5' : '#feebc8'}`, borderRadius: 8 }}>
-                  <span style={{ fontSize: 12 }}>📍</span>
-                  <span style={{ fontSize: 11, color: gpsReady ? '#2f855a' : '#c05621', fontWeight: 600 }}>
-                    {gpsReady ? 'Position GPS détectée' : 'Position par défaut — Conakry'}
-                  </span>
-                </div>
-
-                <p style={{ fontSize: 11, color: '#718096', marginBottom: 12 }}>
-                  Cliquez sur un établissement pour l'alerter
-                </p>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {facLoading && (
-                    <div style={{ textAlign: 'center', padding: '30px 0', color: '#a0aec0' }}>
-                      <div style={{ width: 28, height: 28, border: '3px solid #e2e8f0', borderTopColor: fac.color, borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 8px' }} />
-                      <p style={{ fontSize: 12 }}>Chargement des établissements...</p>
-                    </div>
-                  )}
-                  {!facLoading && facilities.length === 0 && (
-                    <p style={{ fontSize: 12, color: '#a0aec0', textAlign: 'center', padding: '20px 0' }}>Aucun établissement disponible</p>
-                  )}
-                  {facilities.map((f, i) => {
-                    const isSel = selected?.id === f.id;
+            <div className="ca-cols" style={{ marginTop: 22 }}>
+              <div>
+                <span className="ca-q">Est-ce grave ?</span>
+                <div className="ca-opts">
+                  {priorities.map(p => {
+                    const on = form.priority === p.value;
                     return (
-                      <div key={f.id} onClick={() => handleSelectFacility(f)}
-                        style={{ padding: '12px', border: `1.5px solid ${isSel ? fac.color : '#e2e8f0'}`, borderRadius: 10, cursor: 'pointer', background: isSel ? fac.light : '#fafafa', transition: 'all 0.15s' }}>
-                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                          <div style={{ width: 34, height: 34, borderRadius: 9, background: isSel ? fac.color : '#f0f0f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, flexShrink: 0 }}>
-                            {i === 0 ? '⭐' : fac.icon}
-                          </div>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 13, fontWeight: 700, color: '#1a202c', marginBottom: 2 }}>{f.name}</div>
-                            <div style={{ fontSize: 11, color: '#718096', marginBottom: 4 }}>📍 {f.address}</div>
-                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                              <span style={{ fontSize: 10, fontWeight: 700, color: i === 0 ? '#48bb78' : fac.color, background: i === 0 ? '#f0fff4' : fac.light, padding: '2px 7px', borderRadius: 6 }}>
-                                {i === 0 ? '🏆 Le plus proche' : `📏 ${f.distance.toFixed(1)} km`}
-                              </span>
-                              {isSel && <span style={{ fontSize: 10, fontWeight: 700, color: fac.color }}>✓ Sélectionné</span>}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
+                      <button key={p.value} type="button" aria-pressed={on} className={`ca-opt${on ? ' is-on' : ''}`}
+                        style={{ '--c': priorityColors[p.value] } as React.CSSProperties} onClick={() => setForm(f => ({ ...f, priority: p.value }))}>
+                        {p.label}
+                      </button>
                     );
                   })}
                 </div>
+                <label className="ca-q" htmlFor="nf-note" style={{ marginTop: 22 }}>Où êtes-vous exactement ?</label>
+                <input id="nf-note" className="ca-input" value={form.note} onChange={e => setForm(f => ({ ...f, note: e.target.value }))}
+                  placeholder="Ex. devant la pharmacie, 2e étage…" />
+                <div style={{ fontSize: 12.5, color: MUTED, marginTop: 8 }}>
+                  {gps === 'off' ? 'Position non détectée : ce champ est nécessaire.' : 'Votre position GPS est envoyée avec l\'alerte.'}
+                </div>
+              </div>
+              <div>
+                <label className="ca-q" htmlFor="nf-desc">Décrivez la situation</label>
+                <textarea id="nf-desc" className="ca-input" rows={6} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+                  placeholder="Nombre de victimes, état, détails importants…" style={{ resize: 'vertical', lineHeight: 1.5, display: 'block' }} />
               </div>
             </div>
 
-            {/* Map area */}
-            <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
-              <GoogleMap
-                center={mapCenter}
-                zoom={selected ? 15 : 13}
-                markers={markers}
-                selectedId={selected?.id || null}
-                userLocation={userPos}
-                drawRouteToSelected
-                onMarkerClick={id => {
-                  const f = facilities.find(x => x.id === id);
-                  if (f) handleSelectFacility(f);
-                }}
-                style={{ borderRadius: 0, height: '100%' }}
-              />
-
-              {/* Map title */}
-              <div style={{ position: 'absolute', top: 14, right: 14, background: 'rgba(255,255,255,0.94)', backdropFilter: 'blur(10px)', borderRadius: 12, padding: '8px 14px', boxShadow: '0 4px 16px rgba(15,23,42,0.12)', border: '1px solid rgba(15,23,42,0.06)', zIndex: 5 }}>
-                <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>Conakry, Guinée</div>
-                <div style={{ fontSize: 10, color: '#64748b' }}>Sélectionnez un établissement</div>
-              </div>
-
-              {/* Legend */}
-              <div style={{ position: 'absolute', bottom: 24, right: 14, background: 'rgba(255,255,255,0.96)', backdropFilter: 'blur(10px)', borderRadius: 12, padding: '10px 14px', boxShadow: '0 4px 16px rgba(15,23,42,0.12)', border: '1px solid rgba(15,23,42,0.06)', zIndex: 5 }}>
-                <div style={{ fontSize: 10, fontWeight: 800, color: '#64748b', letterSpacing: 1, marginBottom: 6 }}>LÉGENDE</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11, marginBottom: 4 }}>
-                  <div style={{ width: 12, height: 12, borderRadius: '50%', background: '#0077B6', border: '2px solid white', boxShadow: '0 1px 4px rgba(66,153,225,0.5)' }} />
-                  Votre position
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11 }}>
-                  <div style={{ width: 12, height: 12, borderRadius: '50%', background: fac.color, border: '2px solid white' }} />
-                  {fac.label.split(' ')[0]}
-                </div>
-              </div>
-
-              {/* CTA when facility selected */}
-              {selected && (
-                <div style={{ position: 'absolute', bottom: 24, left: '50%', transform: 'translateX(-50%)', background: '#fff', borderRadius: 14, padding: '14px 20px', boxShadow: '0 8px 30px rgba(0,0,0,0.15)', border: `2px solid ${fac.color}`, display: 'flex', alignItems: 'center', gap: 16, maxWidth: '90vw', zIndex: 5, animation: 'scaleIn 0.2s ease' }}>
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#1a202c' }}>{selected.name}</div>
-                    <div style={{ fontSize: 11, color: '#718096' }}>📏 {selected.distance.toFixed(1)} km · {selected.phone}</div>
-                  </div>
-                  <button onClick={() => setStep('form')}
-                    style={{ padding: '10px 18px', background: fac.color, border: 'none', borderRadius: 10, color: 'white', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                    Alerter →
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
+            <button type="button" className="ca-send" onClick={handleSubmit} disabled={loading}>
+              {loading ? <><Loader2 size={18} className="ca-spin" /> Envoi en cours…</> : <><Send size={18} /> Envoyer l'alerte</>}
+            </button>
+            {user.phone && (
+              <p style={{ margin: '12px 0 0', textAlign: 'center', fontSize: 12.5, color: MUTED }}>Une équipe vous contactera au {user.phone}</p>
+            )}
+          </>
         ) : (
-          /* ── FORM STEP ── */
-          <div style={{ flex: 1, overflow: 'auto', padding: 'clamp(16px,3vw,28px)', background: '#f7fafc' }}>
-            <div style={{ maxWidth: 600, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <>
+            {/* Type of emergency */}
+            <div className="nf-types">
+              {types.map(t => {
+                const Icon = typeIcons[t];
+                const on = alertType === t;
+                return (
+                  <button key={t} type="button" aria-pressed={on} className={`cz-folder${on ? '' : ' is-dim'}`}
+                    style={{ '--c': alertTypeColors[t] } as React.CSSProperties} onClick={() => setParams({ type: t }, { replace: true })}>
+                    <span className="cz-ico"><Icon size={17} /></span>
+                    <span className="cz-name">{alertTypeLabels[t]}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-              {/* Selected facility banner */}
-              <div style={{ background: '#fff', border: `2px solid ${fac.color}`, borderRadius: 14, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14 }}>
-                <div style={{ width: 46, height: 46, borderRadius: 12, background: fac.light, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, flexShrink: 0 }}>{fac.icon}</div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#1a202c' }}>{selected!.name}</div>
-                  <div style={{ fontSize: 12, color: '#718096' }}>📍 {selected!.address}</div>
-                  <div style={{ fontSize: 11, color: fac.color, fontWeight: 600, marginTop: 2 }}>📏 {selected!.distance.toFixed(1)} km de vous · {selected!.phone}</div>
+            <div className="nf-split">
+              <div className="nf-list">
+                <div className="nf-list-head">
+                  {fac.label}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: gps === 'on' ? GREEN : MUTED }}>
+                    {gps === 'off' ? <LocateOff size={14} /> : <LocateFixed size={14} />}
+                    {gps === 'on' ? 'Position détectée' : gps === 'off' ? 'Position non détectée' : 'Localisation…'}
+                  </span>
                 </div>
-                <button onClick={() => setStep('map')} style={{ fontSize: 11, color: fac.color, background: fac.light, border: 'none', borderRadius: 7, padding: '5px 10px', cursor: 'pointer', fontWeight: 600, flexShrink: 0 }}>Changer</button>
-              </div>
-
-              {/* Priority */}
-              <div style={{ background: '#fff', borderRadius: 14, padding: 'clamp(16px,3vw,20px)' }}>
-                <h3 style={{ fontSize: 14, fontWeight: 700, color: '#1a202c', marginBottom: 12 }}>Niveau d'urgence *</h3>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {[
-                    { value: 'medium', label: 'Modérée', color: '#d69e2e', icon: '🟡' },
-                    { value: 'high', label: 'Élevée', color: '#ed8936', icon: '🟠' },
-                    { value: 'critical', label: 'Critique', color: '#0096C7', icon: '⚡' },
-                  ].map(p => (
-                    <button key={p.value} onClick={() => setForm(f => ({ ...f, priority: p.value as AlertPriority }))}
-                      style={{ flex: 1, minWidth: 80, padding: '11px 8px', border: `2px solid ${form.priority === p.value ? p.color : '#e2e8f0'}`, borderRadius: 10, background: form.priority === p.value ? `${p.color}10` : '#fff', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: form.priority === p.value ? p.color : '#4a5568', transition: 'all 0.15s' }}>
-                      {p.icon} {p.label}
+                {facLoading ? (
+                  <div className="nf-empty"><Loader2 size={20} className="ca-spin" /><div>Chargement…</div></div>
+                ) : facilities.length === 0 ? (
+                  <div className="nf-empty">Aucun établissement disponible</div>
+                ) : facilities.map((f, i) => {
+                  const on = selectedId === f.id;
+                  return (
+                    <button key={f.id} type="button" aria-pressed={on} className={`nf-row${on ? ' is-on' : ''}`} onClick={() => setSelectedId(f.id)}>
+                      <span className="cz-badge" style={{ width: 32, height: 32, background: color }}>
+                        {on ? <Check size={17} strokeWidth={2.5} /> : <Building2 size={16} />}
+                      </span>
+                      {facilityInfo(f)}
+                      {distance(f) && (
+                        <span className="nf-dist">
+                          {distance(f)}
+                          {i === 0 && <span style={{ display: 'block', fontSize: 11, color: GREEN }}>Le plus proche</span>}
+                        </span>
+                      )}
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
 
-              {/* Description */}
-              <div style={{ background: '#fff', borderRadius: 14, padding: 'clamp(16px,3vw,20px)' }}>
-                <h3 style={{ fontSize: 14, fontWeight: 700, color: '#1a202c', marginBottom: 12 }}>Description de la situation *</h3>
-                <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-                  placeholder={
-                    facType === 'hospital' ? "Décrivez les symptômes, nombre de victimes, état du patient..." :
-                    facType === 'fire' ? "Décrivez le sinistre : localisation, propagation, personnes en danger..." :
-                    "Décrivez l'incident : nature des faits, nombre de personnes impliquées..."
-                  }
-                  rows={4}
-                  style={{ width: '100%', padding: '11px 13px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: 14, color: '#2d3748', resize: 'vertical', outline: 'none', lineHeight: 1.6 }}
-                  onFocus={e => e.target.style.borderColor = fac.color}
-                  onBlur={e => e.target.style.borderColor = '#e2e8f0'} />
-                <div style={{ fontSize: 11, color: '#a0aec0', marginTop: 4, textAlign: 'right' }}>{form.description.length}/500</div>
+              <div className="nf-map">
+                <GoogleMap
+                  center={mapCenter}
+                  zoom={selected ? 15 : 13}
+                  markers={markers}
+                  selectedId={selected?.id || null}
+                  userLocation={gps === 'on' ? userPos : null}
+                  drawRouteToSelected
+                  onMarkerClick={setSelectedId}
+                  style={{ borderRadius: 0, height: '100%' }}
+                />
               </div>
+            </div>
 
-              {/* Address precision */}
-              <div style={{ background: '#fff', borderRadius: 14, padding: 'clamp(16px,3vw,20px)' }}>
-                <h3 style={{ fontSize: 14, fontWeight: 700, color: '#1a202c', marginBottom: 4 }}>Précision de localisation <span style={{ fontWeight: 400, color: '#a0aec0' }}>(optionnel)</span></h3>
-                <p style={{ fontSize: 12, color: '#718096', marginBottom: 10 }}>Aidez les secours à vous trouver plus vite</p>
-                <input value={form.note} onChange={e => setForm(f => ({ ...f, note: e.target.value }))}
-                  placeholder="Ex : devant la pharmacie, 2ème étage, bâtiment rouge..."
-                  style={{ width: '100%', padding: '11px 13px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: 13, outline: 'none' }}
-                  onFocus={e => e.target.style.borderColor = fac.color}
-                  onBlur={e => e.target.style.borderColor = '#e2e8f0'} />
+            <div className="nf-bar">
+              <div style={{ minWidth: 0, fontSize: 13.5, color: MUTED }}>
+                {selected ? <><strong style={{ color: INK }}>{selected.name}</strong>{distance(selected) && ` · ${distance(selected)}`}</> : 'Choisissez un établissement dans la liste ou sur la carte'}
               </div>
-
-              {/* Info banner */}
-              <div style={{ padding: '12px 16px', background: fac.light, border: `1px solid ${fac.color}30`, borderRadius: 12, fontSize: 12, color: fac.color, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                <span style={{ fontSize: 16, flexShrink: 0 }}>{fac.icon}</span>
-                <span>L'alerte sera transmise directement à <strong>{selected!.name}</strong>. Une équipe vous contactera au <strong>{user?.phone}</strong>.</span>
-              </div>
-
-              {/* Submit */}
-              <button onClick={handleSubmit} disabled={loading || !form.description.trim()}
-                style={{ padding: 'clamp(14px,3vw,16px)', border: 'none', borderRadius: 13, background: loading || !form.description.trim() ? '#cbd5e0' : fac.color, color: 'white', fontSize: 'clamp(13px,2vw,15px)', fontWeight: 700, cursor: loading || !form.description.trim() ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, boxShadow: loading || !form.description.trim() ? 'none' : `0 6px 22px ${fac.color}50` }}>
-                {loading
-                  ? <><span className="animate-spin" style={{ width: 20, height: 20, border: '3px solid white', borderTopColor: 'transparent', borderRadius: '50%', display: 'inline-block' }} /> Envoi en cours...</>
-                  : `🆘 ENVOYER L'ALERTE À ${selected!.name.toUpperCase()}`
-                }
+              <button type="button" className="ca-send" disabled={!selected} onClick={() => setStep('form')}>
+                <Siren size={18} /> Alerter
               </button>
             </div>
-          </div>
+          </>
         )}
       </div>
     </PageLayout>

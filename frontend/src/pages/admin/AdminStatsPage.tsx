@@ -1,43 +1,145 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
+import { BarChart3, CheckCircle2, Siren, CalendarDays } from 'lucide-react';
 import { useAlerts } from '../../context/AlertContext';
-import PageLayout from '../../components/layout/PageLayout';
-import { alertTypeLabels, alertTypeColors, alertTypeIcons, priorityColors, priorityLabels } from '../../utils/helpers';
-import { AlertType, AlertPriority } from '../../types';
+import { DASH } from '../../components/layout/DashboardLayout';
+import {
+  alertTypeLabels, alertTypeColors, priorityColors, priorityLabels, statusColors, statusLabels,
+} from '../../utils/helpers';
+import { Alert, AlertType, AlertPriority, AlertStatus } from '../../types';
+
+const C = { ...DASH, green: '#16a34a', red: '#dc2626' };
+const DAY = 86_400_000;
+
+type Period = 'week' | 'month' | 'year';
+const PERIODS: { v: Period; l: string }[] = [
+  { v: 'week', l: 'Semaine' },
+  { v: 'month', l: 'Mois' },
+  { v: 'year', l: 'Année' },
+];
+
+/** Buckets alerts into days (week/month) or months (year), oldest first. */
+function buildSeries(alerts: Alert[], period: Period) {
+  const now = new Date();
+  if (period === 'year') {
+    const buckets = Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1);
+      return { label: d.toLocaleDateString('fr-FR', { month: 'short' }), y: d.getFullYear(), m: d.getMonth(), created: 0, resolved: 0 };
+    });
+    for (const a of alerts) {
+      const d = new Date(a.createdAt);
+      const b = buckets.find(x => x.y === d.getFullYear() && x.m === d.getMonth());
+      if (!b) continue;
+      b.created++;
+      if (a.status === 'resolved') b.resolved++;
+    }
+    return { series: buckets, from: new Date(buckets[0].y, buckets[0].m, 1).getTime(), days: 365 };
+  }
+
+  const days = period === 'week' ? 7 : 30;
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const first = start.getTime() - (days - 1) * DAY;
+  const buckets = Array.from({ length: days }, (_, i) => {
+    const d = new Date(first + i * DAY);
+    return {
+      label: period === 'week'
+        ? d.toLocaleDateString('fr-FR', { weekday: 'short' })
+        : d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }),
+      created: 0,
+      resolved: 0,
+    };
+  });
+  for (const a of alerts) {
+    const idx = Math.floor((new Date(a.createdAt).getTime() - first) / DAY);
+    if (idx < 0 || idx >= days) continue;
+    buckets[idx].created++;
+    if (a.status === 'resolved') buckets[idx].resolved++;
+  }
+  return { series: buckets, from: first, days };
+}
+
+function pct(part: number, total: number) {
+  return total ? Math.round((part / total) * 100) : 0;
+}
+
+function BarRow({ label, count, total, color }: { label: string; count: number; total: number; color: string }) {
+  const p = pct(count, total);
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 5 }}>
+        <span style={{ color: C.ink, fontWeight: 500 }}>{label}</span>
+        <span style={{ color: C.inkMuted }}><strong style={{ color: C.ink }}>{count}</strong> · {p}%</span>
+      </div>
+      <div style={{ height: 7, background: C.bg, borderRadius: 4, overflow: 'hidden' }}>
+        <div style={{ height: '100%', width: `${p}%`, background: color, borderRadius: 4, transition: 'width .5s ease' }} />
+      </div>
+    </div>
+  );
+}
 
 export default function AdminStatsPage() {
   const { alerts } = useAlerts();
-  const [period, setPeriod] = useState('week');
+  const [period, setPeriod] = useState<Period>('week');
 
-  const total = alerts.length;
-  const resolved = alerts.filter(a => a.status === 'resolved').length;
-  const resolutionRate = total > 0 ? Math.round((resolved / total) * 100) : 0;
+  const { series, from, days } = useMemo(() => buildSeries(alerts, period), [alerts, period]);
+  const inPeriod = useMemo(() => alerts.filter(a => new Date(a.createdAt).getTime() >= from), [alerts, from]);
 
-  const byType = alerts.reduce((acc, a) => { acc[a.type] = (acc[a.type] || 0) + 1; return acc; }, {} as Record<string, number>);
-  const byPriority = alerts.reduce((acc, a) => { acc[a.priority] = (acc[a.priority] || 0) + 1; return acc; }, {} as Record<string, number>);
-  const byStatus = alerts.reduce((acc, a) => { acc[a.status] = (acc[a.status] || 0) + 1; return acc; }, {} as Record<string, number>);
+  const total = inPeriod.length;
+  const resolved = inPeriod.filter(a => a.status === 'resolved').length;
+  const critical = inPeriod.filter(a => a.priority === 'critical').length;
+  const perDay = (total / days).toFixed(1).replace('.', ',');
 
-  const dailyData = [
-    { day: 'Lun', count: 4, resolved: 3 }, { day: 'Mar', count: 7, resolved: 6 },
-    { day: 'Mer', count: 3, resolved: 3 }, { day: 'Jeu', count: 9, resolved: 7 },
-    { day: 'Ven', count: 6, resolved: 5 }, { day: 'Sam', count: 11, resolved: 8 },
-    { day: 'Dim', count: 5, resolved: 5 },
+  const countBy = <K extends string>(key: (a: Alert) => K) =>
+    inPeriod.reduce((acc, a) => { const k = key(a); acc[k] = (acc[k] || 0) + 1; return acc; }, {} as Record<string, number>);
+  const byType = Object.entries(countBy(a => a.type)).sort((a, b) => b[1] - a[1]);
+  const byPriority = countBy(a => a.priority);
+  const byStatus = countBy(a => a.status);
+
+  const kpis = [
+    { icon: BarChart3, label: 'Alertes', value: total, sub: 'sur la période', color: C.primary },
+    { icon: CheckCircle2, label: 'Taux de résolution', value: `${pct(resolved, total)}%`, sub: `${resolved} résolues`, color: C.green },
+    { icon: Siren, label: 'Critiques', value: critical, sub: `${pct(critical, total)}% du total`, color: C.red },
+    { icon: CalendarDays, label: 'Alertes / jour', value: perDay, sub: 'en moyenne', color: '#d97706' },
   ];
-  const maxDaily = Math.max(...dailyData.map(d => d.count));
+
+  const card: React.CSSProperties = { background: '#fff', borderRadius: 20, padding: 18, minHeight: 0, display: 'flex', flexDirection: 'column' };
+  const title: React.CSSProperties = { fontSize: 14, fontWeight: 700, color: C.ink, margin: 0 };
 
   return (
-    <PageLayout>
-      <div className="page-enter" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <>
+      <style>{`
+        .as-wrap { height:100%; display:flex; flex-direction:column; gap:14px; min-height:0; }
+        .as-kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:14px; }
+        .as-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0, 1.6fr) minmax(0, 1fr); gap:14px; }
+        .as-side { display:flex; flex-direction:column; gap:14px; min-height:0; }
+        .as-tab { padding:7px 14px; border-radius:999px; border:none; font-size:12.5px; cursor:pointer; transition: background-color .15s ease, color .15s ease; }
+        @media (max-width: 1024px) {
+          .as-wrap { height:auto; }
+          .as-body { grid-template-columns:minmax(0, 1fr); }
+          .as-side > * { flex:none !important; }
+          .as-chart { height:280px; flex:none !important; }
+        }
+        @media (max-width: 640px) {
+          .as-kpis { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
+          .as-kpis > div { padding:14px !important; gap:10px !important; }
+        }
+        @media (max-width: 380px) {
+          .as-kpis > div { flex-direction:column !important; align-items:flex-start !important; }
+        }
+      `}</style>
 
+      <div className="as-wrap">
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div style={{ ...card, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '16px 18px' }}>
           <div>
-            <h1 style={{ fontSize: 'clamp(18px,4vw,24px)', fontWeight: 800, color: '#1a202c', marginBottom: 2 }}>Statistiques 📈</h1>
-            <p style={{ color: '#718096', fontSize: 13 }}>Analyse des performances du système</p>
+            <h1 style={{ fontSize: 20, fontWeight: 700, color: C.ink, margin: 0 }}>Statistiques</h1>
+            <div style={{ fontSize: 13, color: C.inkMuted }}>Analyse des performances du système</div>
           </div>
-          <div style={{ display: 'flex', gap: 4, background: '#f7fafc', padding: 4, borderRadius: 10 }}>
-            {[{ v: 'week', l: 'Semaine' }, { v: 'month', l: 'Mois' }, { v: 'year', l: 'Année' }].map(p => (
-              <button key={p.v} onClick={() => setPeriod(p.v)}
-                style={{ padding: '7px 12px', borderRadius: 7, border: 'none', background: period === p.v ? '#fff' : 'transparent', color: period === p.v ? '#1a202c' : '#718096', fontSize: 12, fontWeight: period === p.v ? 700 : 500, cursor: 'pointer', boxShadow: period === p.v ? '0 1px 4px rgba(0,0,0,0.08)' : 'none', whiteSpace: 'nowrap' }}>
+          <div style={{ display: 'flex', gap: 2, padding: 3, borderRadius: 999, background: C.bg }}>
+            {PERIODS.map(p => (
+              <button key={p.v} className="as-tab" onClick={() => setPeriod(p.v)}
+                style={{ background: period === p.v ? C.primary : 'transparent', color: period === p.v ? '#fff' : C.inkMuted, fontWeight: period === p.v ? 600 : 500 }}>
                 {p.l}
               </button>
             ))}
@@ -45,125 +147,82 @@ export default function AdminStatsPage() {
         </div>
 
         {/* KPIs */}
-        <div className="grid-4" style={{ gap: 14 }}>
-          {[
-            { label: 'Total alertes', value: total, icon: '📊', color: '#0077B6', sub: `+${Math.round(total * 0.12)}% ce mois` },
-            { label: 'Taux résolution', value: `${resolutionRate}%`, icon: '✅', color: '#48bb78', sub: '↑ 3% vs mois dernier' },
-            { label: 'Temps réponse moy.', value: '8 min', icon: '⏱️', color: '#d69e2e', sub: '↓ 1.2 min amélioration' },
-            { label: 'Alertes critiques', value: alerts.filter(a => a.priority === 'critical').length, icon: '⚡', color: '#0096C7', sub: `${Math.round(alerts.filter(a => a.priority === 'critical').length / Math.max(total, 1) * 100)}% du total` },
-          ].map(s => (
-            <div key={s.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 'clamp(14px,2vw,20px)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-                <div style={{ fontSize: 'clamp(20px,3vw,24px)' }}>{s.icon}</div>
-                <span style={{ fontSize: 10, color: '#48bb78', fontWeight: 600, background: '#f0fff4', padding: '2px 6px', borderRadius: 6, textAlign: 'right', maxWidth: 100 }}>{s.sub}</span>
+        <div className="as-kpis">
+          {kpis.map(({ icon: Icon, label, value, sub, color }) => (
+            <div key={label} style={{ ...card, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <div style={{ width: 44, height: 44, borderRadius: 12, background: `${color}14`, color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <Icon size={20} />
               </div>
-              <div style={{ fontSize: 'clamp(24px,4vw,30px)', fontWeight: 900, color: s.color, lineHeight: 1, marginBottom: 3 }}>{s.value}</div>
-              <div style={{ fontSize: 11, color: '#718096' }}>{s.label}</div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 24, fontWeight: 700, color: C.ink, lineHeight: 1.1 }}>{value}</div>
+                <div style={{ fontSize: 12.5, color: C.inkMuted }}>{label} <span style={{ color: C.inkFaint }}>· {sub}</span></div>
+              </div>
             </div>
           ))}
         </div>
 
-        {/* Bar chart */}
-        <div className="card" style={{ padding: 'clamp(16px,3vw,24px)' }}>
-          <h3 style={{ fontSize: 14, fontWeight: 700, color: '#1a202c', marginBottom: 4 }}>Activité quotidienne</h3>
-          <p style={{ fontSize: 11, color: '#a0aec0', marginBottom: 18 }}>Alertes créées vs résolues par jour</p>
-          <div className="stats-bar-container" style={{ display: 'flex', alignItems: 'flex-end', gap: 12, height: 160, overflowX: 'auto', paddingBottom: 4 }}>
-            {dailyData.map(d => (
-              <div key={d.day} style={{ flex: '1 0 30px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, height: '100%', justifyContent: 'flex-end', minWidth: 30 }}>
-                <div style={{ display: 'flex', gap: 2, alignItems: 'flex-end', width: '100%', justifyContent: 'center' }}>
-                  <div style={{ width: '42%', height: `${(d.count / maxDaily) * 120}px`, background: 'linear-gradient(180deg,#0096C7,#fc8181)', borderRadius: '3px 3px 0 0', transition: 'height 0.5s ease', minHeight: 3 }} />
-                  <div style={{ width: '42%', height: `${(d.resolved / maxDaily) * 120}px`, background: 'linear-gradient(180deg,#48bb78,#9ae6b4)', borderRadius: '3px 3px 0 0', transition: 'height 0.5s ease', minHeight: 3 }} />
-                </div>
-                <span style={{ fontSize: 10, color: '#a0aec0', fontWeight: 600 }}>{d.day}</span>
+        <div className="as-body">
+          {/* Activity chart */}
+          <section style={card}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
+              <div>
+                <h2 style={title}>Activité</h2>
+                <div style={{ fontSize: 12, color: C.inkMuted }}>Alertes créées et résolues</div>
               </div>
-            ))}
-          </div>
-          <div style={{ display: 'flex', gap: 14, marginTop: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-            {[{ color: '#0096C7', label: 'Créées' }, { color: '#48bb78', label: 'Résolues' }].map(l => (
-              <div key={l.label} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#718096' }}>
-                <div style={{ width: 10, height: 10, borderRadius: 2, background: l.color }} />{l.label}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid-2-col">
-          {/* By type */}
-          <div className="card" style={{ padding: 'clamp(16px,3vw,24px)' }}>
-            <h3 style={{ fontSize: 14, fontWeight: 700, color: '#1a202c', marginBottom: 18 }}>Répartition par type</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-              {Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([type, count]) => {
-                const pct = Math.round((count / total) * 100);
-                const color = alertTypeColors[type as AlertType];
-                return (
-                  <div key={type}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5, fontSize: 12 }}>
-                      <span style={{ fontWeight: 600, color: '#2d3748' }}>{alertTypeIcons[type as AlertType]} {alertTypeLabels[type as AlertType]}</span>
-                      <span style={{ color, fontWeight: 700 }}>{count} ({pct}%)</span>
-                    </div>
-                    <div style={{ height: 9, background: '#f0f0f0', borderRadius: 5, overflow: 'hidden' }}>
-                      <div style={{ height: '100%', width: `${pct}%`, background: `linear-gradient(90deg,${color},${color}aa)`, borderRadius: 5, transition: 'width 0.6s ease' }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* By priority + status */}
-          <div className="card" style={{ padding: 'clamp(16px,3vw,24px)' }}>
-            <h3 style={{ fontSize: 14, fontWeight: 700, color: '#1a202c', marginBottom: 18 }}>Répartition par priorité</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-              {['critical', 'high', 'medium', 'low'].map(priority => {
-                const count = byPriority[priority] || 0;
-                const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-                const color = priorityColors[priority as AlertPriority];
-                return (
-                  <div key={priority}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5, fontSize: 12 }}>
-                      <span style={{ fontWeight: 600, color: '#2d3748' }}>{priorityLabels[priority as AlertPriority]}</span>
-                      <span style={{ color, fontWeight: 700 }}>{count} ({pct}%)</span>
-                    </div>
-                    <div style={{ height: 9, background: '#f0f0f0', borderRadius: 5, overflow: 'hidden' }}>
-                      <div style={{ height: '100%', width: `${pct}%`, background: `linear-gradient(90deg,${color},${color}99)`, borderRadius: 5, transition: 'width 0.6s ease' }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid #f0f0f0' }}>
-              <h4 style={{ fontSize: 11, fontWeight: 700, color: '#a0aec0', marginBottom: 10, letterSpacing: 0.5 }}>PAR STATUT</h4>
-              <div className="grid-2" style={{ gap: 7 }}>
-                {Object.entries(byStatus).map(([status, count]) => (
-                  <div key={status} style={{ padding: '7px 10px', background: '#f7fafc', borderRadius: 7, display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
-                    <span style={{ color: '#718096', fontWeight: 500, textTransform: 'capitalize' }}>{status.replace('_', ' ')}</span>
-                    <span style={{ fontWeight: 700, color: '#1a202c' }}>{count}</span>
-                  </div>
+              <div style={{ display: 'flex', gap: 14 }}>
+                {[{ color: C.primary, label: 'Créées' }, { color: C.green, label: 'Résolues' }].map(l => (
+                  <span key={l.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: C.inkMuted }}>
+                    <span style={{ width: 10, height: 10, borderRadius: 3, background: l.color }} />{l.label}
+                  </span>
                 ))}
               </div>
             </div>
-          </div>
-        </div>
+            <div className="as-chart" style={{ flex: 1, minHeight: 0 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={series} margin={{ top: 8, right: 4, left: -20, bottom: 0 }} barGap={3} barCategoryGap={period === 'month' ? '18%' : '28%'}>
+                  <CartesianGrid vertical={false} stroke={C.border} strokeDasharray="3 4" />
+                  <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: C.inkMuted }} interval={period === 'month' ? 3 : 0} />
+                  <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: C.inkFaint }} />
+                  <Tooltip cursor={{ fill: 'rgba(3,105,161,0.06)' }} contentStyle={{ borderRadius: 10, border: `1px solid ${C.border}`, fontSize: 12 }} />
+                  <Bar dataKey="created" name="Créées" fill={C.primary} radius={[5, 5, 0, 0]} />
+                  <Bar dataKey="resolved" name="Résolues" fill={C.green} radius={[5, 5, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
 
-        {/* Performance */}
-        <div className="card" style={{ padding: 'clamp(16px,3vw,24px)', background: 'linear-gradient(135deg,#1a202c,#2d3748)', color: 'white' }}>
-          <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 18 }}>🏆 Indicateurs de performance</h3>
-          <div className="grid-4" style={{ gap: 16 }}>
-            {[
-              { label: 'SLA Respecté', value: '94%', icon: '🎯', good: true },
-              { label: 'Alertes / Jour', value: `${Math.round(total / 7)}`, icon: '📅', good: null },
-              { label: 'Secouristes actifs', value: '3/7', icon: '🚑', good: true },
-              { label: 'Satisfaction', value: '4.7/5', icon: '⭐', good: true },
-            ].map(m => (
-              <div key={m.label} style={{ textAlign: 'center', padding: 'clamp(12px,2vw,16px)', background: 'rgba(255,255,255,0.06)', borderRadius: 11 }}>
-                <div style={{ fontSize: 'clamp(20px,3vw,24px)', marginBottom: 6 }}>{m.icon}</div>
-                <div style={{ fontSize: 'clamp(18px,3vw,22px)', fontWeight: 800, color: m.good === true ? '#68d391' : m.good === false ? '#fc8181' : 'white', marginBottom: 3 }}>{m.value}</div>
-                <div style={{ fontSize: 10, color: '#a0aec0' }}>{m.label}</div>
+          <div className="as-side">
+            {/* By type */}
+            <section style={{ ...card, flex: 1 }}>
+              <h2 style={{ ...title, marginBottom: 14 }}>Par type</h2>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, overflow: 'auto', minHeight: 0 }}>
+                {byType.length === 0 && <div style={{ fontSize: 13, color: C.inkMuted }}>Aucune alerte sur la période.</div>}
+                {byType.map(([type, count]) => (
+                  <BarRow key={type} label={alertTypeLabels[type as AlertType]} count={count} total={total} color={alertTypeColors[type as AlertType]} />
+                ))}
               </div>
-            ))}
+            </section>
+
+            {/* By priority + status */}
+            <section style={{ ...card, flex: 1 }}>
+              <h2 style={{ ...title, marginBottom: 14 }}>Par priorité</h2>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, overflow: 'auto', minHeight: 0 }}>
+                {(['critical', 'high', 'medium', 'low'] as AlertPriority[]).map(p => (
+                  <BarRow key={p} label={priorityLabels[p]} count={byPriority[p] || 0} total={total} color={priorityColors[p]} />
+                ))}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 14, paddingTop: 12, borderTop: `1px solid ${C.border}` }}>
+                {(Object.keys(statusLabels) as AlertStatus[]).map(s => (
+                  <span key={s} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999, background: C.bg, fontSize: 12, color: C.inkMuted }}>
+                    <span style={{ width: 7, height: 7, borderRadius: '50%', background: statusColors[s] }} />
+                    {statusLabels[s]} <strong style={{ color: C.ink }}>{byStatus[s] || 0}</strong>
+                  </span>
+                ))}
+              </div>
+            </section>
           </div>
         </div>
       </div>
-    </PageLayout>
+    </>
   );
 }

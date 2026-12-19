@@ -1,56 +1,60 @@
 import React, { useState, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useNavigate, useLocation } from 'react-router-dom';
+import {
+  BarChart3, Building2, ChevronDown, Flame, History, Hospital, House, LayoutDashboard,
+  LogOut, Map, Menu, Siren, UserRound, Users, X,
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import Logo from '../common/Logo';
 import NotificationBell from './NotificationBell';
 
-const navItemsByRole: Record<string, { path: string; label: string; icon: string }[]> = {
+const navItemsByRole: Record<string, { path: string; label: string; icon: React.ElementType }[]> = {
   citizen: [
-    { path: '/citizen/dashboard', label: 'Accueil', icon: '🏠' },
-    { path: '/citizen/alert', label: 'SOS Alert', icon: '🆘' },
-    { path: '/citizen/history', label: 'Historique', icon: '📋' },
-    { path: '/citizen/profile', label: 'Profil', icon: '👤' },
+    { path: '/citizen/dashboard', label: 'Accueil', icon: House },
+    { path: '/citizen/alert', label: 'SOS Alert', icon: Siren },
+    { path: '/citizen/history', label: 'Historique', icon: History },
+    { path: '/citizen/profile', label: 'Profil', icon: UserRound },
   ],
   responder: [
-    { path: '/responder/dashboard', label: 'Tableau de bord', icon: '📊' },
-    { path: '/responder/alerts', label: 'Alertes actives', icon: '🚨' },
-    { path: '/responder/map', label: 'Carte', icon: '🗺️' },
-    { path: '/responder/profile', label: 'Profil', icon: '👤' },
+    { path: '/responder/dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
+    { path: '/responder/alerts', label: 'Alertes actives', icon: Siren },
+    { path: '/responder/map', label: 'Carte', icon: Map },
+    { path: '/responder/profile', label: 'Profil', icon: UserRound },
   ],
   admin: [
-    { path: '/admin/dashboard', label: 'Tableau de bord', icon: '📊' },
-    { path: '/admin/alerts', label: 'Alertes', icon: '🚨' },
-    { path: '/admin/users', label: 'Utilisateurs', icon: '👥' },
-    { path: '/admin/facilities', label: 'Établissements', icon: '🏢' },
-    { path: '/admin/stats', label: 'Statistiques', icon: '📈' },
+    { path: '/admin/dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
+    { path: '/admin/alerts', label: 'Alertes', icon: Siren },
+    { path: '/admin/users', label: 'Utilisateurs', icon: Users },
+    { path: '/admin/facilities', label: 'Établissements', icon: Building2 },
+    { path: '/admin/stats', label: 'Statistiques', icon: BarChart3 },
   ],
   admin_police: [
-    { path: '/admin-police/dashboard', label: 'Tableau de bord', icon: '📊' },
-    { path: '/admin-police/profile', label: 'Profil', icon: '👤' },
+    { path: '/admin-police/dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
+    { path: '/admin-police/profile', label: 'Profil', icon: UserRound },
   ],
   admin_hospital: [
-    { path: '/admin-hospital/dashboard', label: 'Tableau de bord', icon: '📊' },
-    { path: '/admin-hospital/profile', label: 'Profil', icon: '👤' },
+    { path: '/admin-hospital/dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
+    { path: '/admin-hospital/profile', label: 'Profil', icon: UserRound },
   ],
   admin_fire: [
-    { path: '/admin-fire/dashboard', label: 'Tableau de bord', icon: '📊' },
-    { path: '/admin-fire/profile', label: 'Profil', icon: '👤' },
+    { path: '/admin-fire/dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
+    { path: '/admin-fire/profile', label: 'Profil', icon: UserRound },
   ],
   police: [
-    { path: '/police/dashboard', label: 'Tableau de bord', icon: '📊' },
-    { path: '/police/incidents', label: 'Incidents', icon: '🚔' },
-    { path: '/police/profile', label: 'Profil', icon: '👤' },
+    { path: '/police/dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
+    { path: '/police/incidents', label: 'Incidents', icon: Siren },
+    { path: '/police/profile', label: 'Profil', icon: UserRound },
   ],
   hospital: [
-    { path: '/hospital/dashboard', label: 'Tableau de bord', icon: '📊' },
-    { path: '/hospital/urgences', label: 'Urgences médicales', icon: '🏥' },
-    { path: '/hospital/profile', label: 'Profil', icon: '👤' },
+    { path: '/hospital/dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
+    { path: '/hospital/urgences', label: 'Urgences médicales', icon: Hospital },
+    { path: '/hospital/profile', label: 'Profil', icon: UserRound },
   ],
   fire: [
-    { path: '/fire/dashboard', label: 'Tableau de bord', icon: '📊' },
-    { path: '/fire/interventions', label: 'Interventions', icon: '🚒' },
-    { path: '/fire/profile', label: 'Profil', icon: '👤' },
+    { path: '/fire/dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
+    { path: '/fire/interventions', label: 'Interventions', icon: Flame },
+    { path: '/fire/profile', label: 'Profil', icon: UserRound },
   ],
 };
 
@@ -209,7 +213,7 @@ export default function Navbar() {
                     }
                   }}
                 >
-                  <span style={{ fontSize: 15 }}>{item.icon}</span>
+                  <item.icon size={16} />
                   {item.label}
                   {isActive && (
                     <span
@@ -299,7 +303,7 @@ export default function Navbar() {
                 <span style={{ fontSize: 13, fontWeight: 700, color: '#1e293b' }}>
                   {user.firstName}
                 </span>
-                <span style={{ fontSize: 9, color: '#94a3b8' }}>▼</span>
+                <ChevronDown size={14} color="#94a3b8" />
               </button>
               <AnimatePresence>
               {menuOpen && (
@@ -367,7 +371,7 @@ export default function Navbar() {
                     onMouseEnter={e => (e.currentTarget.style.background = '#f1f5f9')}
                     onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                   >
-                    👤 Mon profil
+                    <UserRound size={16} /> Mon profil
                   </button>
                   <button
                     onClick={() => {
@@ -393,7 +397,7 @@ export default function Navbar() {
                     onMouseEnter={e => (e.currentTarget.style.background = '#fef2f2')}
                     onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                   >
-                    🚪 Déconnexion
+                    <LogOut size={16} /> Déconnexion
                   </button>
                 </motion.div>
               )}
@@ -403,6 +407,7 @@ export default function Navbar() {
             {/* Hamburger — mobile only */}
             <button
               className="nav-hamburger"
+              aria-label={mobileOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
               onClick={() => setMobileOpen(!mobileOpen)}
               style={{
                 background: 'rgba(255,255,255,0.7)',
@@ -418,7 +423,7 @@ export default function Navbar() {
                 color: '#0077B6',
               }}
             >
-              {mobileOpen ? '✕' : '☰'}
+              {mobileOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
           </div>
         </div>
@@ -526,7 +531,7 @@ export default function Navbar() {
                       textAlign: 'left',
                     }}
                   >
-                    <span style={{ fontSize: 20 }}>{item.icon}</span>
+                    <item.icon size={19} />
                     {item.label}
                   </button>
                 );
@@ -556,7 +561,7 @@ export default function Navbar() {
                 gap: 10,
               }}
             >
-              🚪 Déconnexion
+              <LogOut size={16} /> Déconnexion
             </button>
           </motion.div>
         </motion.div>

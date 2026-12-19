@@ -1,142 +1,323 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  ResponsiveContainer, BarChart, Bar, Cell, XAxis, Tooltip, ReferenceLine, LineChart, Line,
+} from 'recharts';
+import { Calendar, Megaphone, ArrowUpRight, ArrowDownRight, ChevronRight } from 'lucide-react';
 import { useAlerts } from '../../context/AlertContext';
-import PageLayout from '../../components/layout/PageLayout';
-import { StatusBadge } from '../../components/common/StatusBadge';
-import { timeAgo, alertTypeIcons, alertTypeLabels, priorityColors } from '../../utils/helpers';
-import { AlertType } from '../../types';
+import { DashboardTopbar, DASH } from '../../components/layout/DashboardLayout';
+import Modal from '../../components/common/Modal';
 import BroadcastCenter from '../../components/admin/BroadcastCenter';
+import { alertTypeLabels, alertTypeColors, statusColors, statusLabels } from '../../utils/helpers';
+import { Alert, AlertType } from '../../types';
 
 const MOCK_RESPONDERS = [
   { id: '2', name: 'Ibrahima Baldé', region: 'Conakry', active: 3, resolved: 24, status: 'active' },
   { id: '6', name: 'Fatou Coulibaly', region: 'Kindia', active: 1, resolved: 18, status: 'active' },
-  { id: '7', name: 'Boubacar Soumah', region: 'N\'Zérékoré', active: 0, resolved: 11, status: 'idle' },
+  { id: '7', name: 'Boubacar Soumah', region: "N'Zérékoré", active: 0, resolved: 11, status: 'idle' },
 ];
+
+const C = {
+  ...DASH,
+  red: '#dc2626',
+  amber: '#d97706',
+  green: '#16a34a',
+  barMuted: '#e2e8f0',
+};
+
+const DAY = 86_400_000;
+
+/** Counts alerts per day over the last `days` days (oldest first). */
+function perDay(alerts: Alert[], days: number, filter: (a: Alert) => boolean = () => true) {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const first = start.getTime() - (days - 1) * DAY;
+  const buckets = Array.from({ length: days }, (_, i) => {
+    const d = new Date(first + i * DAY);
+    return { key: i, label: d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }), count: 0 };
+  });
+  for (const a of alerts) {
+    if (!filter(a)) continue;
+    const idx = Math.floor((new Date(a.createdAt).getTime() - first) / DAY);
+    if (idx >= 0 && idx < days) buckets[idx].count++;
+  }
+  return buckets;
+}
+
+function pct(part: number, total: number) {
+  return total ? Math.round((part / total) * 100) : 0;
+}
+
+function Ring({ value, color, label, sub }: { value: number; color: string; label: string; sub: string }) {
+  const r = 30;
+  const circ = 2 * Math.PI * r;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+      <svg width="76" height="76" viewBox="0 0 76 76" style={{ flexShrink: 0 }}>
+        <circle cx="38" cy="38" r={r} fill="none" stroke={C.barMuted} strokeWidth="9" />
+        <circle cx="38" cy="38" r={r} fill="none" stroke={color} strokeWidth="9" strokeLinecap="round"
+          strokeDasharray={`${(value / 100) * circ} ${circ}`} transform="rotate(-90 38 38)"
+          style={{ transition: 'stroke-dasharray .6s ease' }} />
+        <text x="38" y="43" textAnchor="middle" fontSize="15" fontWeight="700" fill={color}>{value}%</text>
+      </svg>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: C.ink }}>{label}</div>
+        <div style={{ fontSize: 12, color: C.inkMuted }}>{sub}</div>
+      </div>
+    </div>
+  );
+}
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const { alerts } = useAlerts();
+  const [search, setSearch] = useState('');
+  const [rightTab, setRightTab] = useState<'trend' | 'types'>('trend');
+  const [broadcastOpen, setBroadcastOpen] = useState(false);
+  const [listTab, setListTab] = useState<'alerts' | 'responders'>('alerts');
 
   const active = alerts.filter(a => a.status !== 'resolved' && a.status !== 'cancelled');
   const resolved = alerts.filter(a => a.status === 'resolved');
   const critical = alerts.filter(a => a.priority === 'critical' && a.status !== 'resolved');
   const pending = alerts.filter(a => a.status === 'pending');
+  const handled = active.filter(a => a.status === 'assigned' || a.status === 'in_progress');
 
-  const byType = alerts.reduce((acc, a) => { acc[a.type] = (acc[a.type] || 0) + 1; return acc; }, {} as Record<string, number>);
+  const daily = useMemo(() => perDay(alerts, 14), [alerts]);
+  const avg = daily.reduce((s, d) => s + d.count, 0) / daily.length;
+  const maxDay = Math.max(...daily.map(d => d.count));
+  const week = useMemo(() => perDay(alerts, 7), [alerts]);
+  const today = week[week.length - 1].count;
+
+  const kpis = [
+    { label: 'Alertes actives', value: active.length, color: C.primary, series: perDay(alerts, 7, a => a.status !== 'resolved' && a.status !== 'cancelled') },
+    { label: 'Critiques', value: critical.length, color: C.red, series: perDay(alerts, 7, a => a.priority === 'critical') },
+    { label: 'En attente', value: pending.length, color: C.amber, series: perDay(alerts, 7, a => a.status === 'pending') },
+    { label: 'Résolues', value: resolved.length, color: C.green, series: perDay(alerts, 7, a => a.status === 'resolved') },
+  ];
+
+  const byType = Object.entries(
+    alerts.reduce((acc, a) => { acc[a.type] = (acc[a.type] || 0) + 1; return acc; }, {} as Record<string, number>),
+  ).sort((a, b) => b[1] - a[1]);
+  const maxType = Math.max(1, ...byType.map(([, n]) => n));
+
+  const q = search.trim().toLowerCase();
+  const recent = alerts
+    .filter(a => !q || a.title.toLowerCase().includes(q) || alertTypeLabels[a.type].toLowerCase().includes(q))
+    .slice(0, 5);
+
+  const card: React.CSSProperties = { background: C.card, borderRadius: 20, padding: 18, minHeight: 0, display: 'flex', flexDirection: 'column' };
+  const title: React.CSSProperties = { fontSize: 14, fontWeight: 700, color: C.ink, margin: 0 };
+  const linkBtn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 12, fontWeight: 600, color: C.primary, background: 'none', border: 'none', cursor: 'pointer', padding: 0 };
 
   return (
-    <PageLayout>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }} className="page-enter">
+    <>
+      <DashboardTopbar
+      search={search}
+      onSearch={setSearch}
+      actions={
+        <button onClick={() => setBroadcastOpen(true)}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 14px', borderRadius: 999, border: '1.5px dashed rgba(255,255,255,0.7)', background: 'transparent', color: '#fff', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
+          <Megaphone size={15} /> Annonce
+        </button>
+      }
+      placeholder="Rechercher une alerte…"
+      />
+      <style>{`
+        .ad-grid { height:100%; display:grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap:16px; }
+        .ad-col { display:flex; flex-direction:column; gap:16px; min-height:0; }
+        .ad-kpis { display:grid; grid-template-columns: repeat(2, 1fr); gap:14px 28px; }
+        .ad-rings { display:grid; grid-template-columns: repeat(3, 1fr); gap:16px; }
+        .ad-tab { flex:1; padding:8px; border-radius:999px; border:none; font-size:12.5px; cursor:pointer; transition: background-color .15s ease, color .15s ease; }
+        .ad-item { display:flex; align-items:center; gap:12px; padding:9px 10px; margin:0 -10px; border-radius:10px; }
+        .ad-item:hover { background:${C.bg}; }
+        .ad-ellipsis { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        @media (max-width: 1024px) {
+          .ad-grid { height:auto; grid-template-columns: minmax(0, 1fr); }
+          .ad-col > section { flex:none !important; }
+          .ad-chart { height:240px; flex:none !important; }
+        }
+        @media (max-width: 640px) {
+          .ad-kpis { grid-template-columns: minmax(0, 1fr); }
+          .ad-rings { grid-template-columns: minmax(0, 1fr); }
+        }
+      `}</style>
 
-        {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <h1 style={{ fontSize: 'clamp(18px,4vw,24px)', fontWeight: 800, color: '#1a202c', marginBottom: 2 }}>🛡️ Super Admin</h1>
-            <p style={{ color: '#718096', fontSize: 13 }}>{new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button onClick={() => navigate('/admin/alerts')} style={{ padding: '8px 16px', background: '#e0f7fa', border: '1px solid #0096C7', borderRadius: 9, color: '#0096C7', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>🚨 Alertes</button>
-            <button onClick={() => navigate('/admin/users')} style={{ padding: '8px 16px', background: '#e0f7fa', border: '1px solid #0077B6', borderRadius: 9, color: '#0077B6', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>👥 Utilisateurs</button>
-            <button onClick={() => navigate('/admin/facilities')} style={{ padding: '8px 16px', background: '#f0fff4', border: '1px solid #2f855a', borderRadius: 9, color: '#2f855a', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>🏢 Établissements</button>
-          </div>
-        </div>
-
-        {/* KPI Cards */}
-        <div className="grid-4" style={{ gap: 14 }}>
-          {[
-            { label: 'Alertes actives', value: active.length, icon: '🚨', color: '#0096C7', bg: 'linear-gradient(135deg,#e0f7fa,#ffe0e0)', trend: '+12%' },
-            { label: 'Critiques', value: critical.length, icon: '⚡', color: '#0077B6', bg: 'linear-gradient(135deg,#ffe0e0,#ffd0d0)', trend: '-5%' },
-            { label: 'En attente', value: pending.length, icon: '⏳', color: '#d69e2e', bg: 'linear-gradient(135deg,#fffff0,#fef3c7)', trend: '+2' },
-            { label: 'Résolues', value: resolved.length, icon: '✅', color: '#2f855a', bg: 'linear-gradient(135deg,#f0fff4,#d4edda)', trend: '+8' },
-          ].map(s => (
-            <div key={s.label} style={{ background: s.bg, border: `1px solid ${s.color}20`, borderRadius: 14, padding: 'clamp(14px,2vw,20px)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-                <div style={{ fontSize: 'clamp(22px,3vw,26px)' }}>{s.icon}</div>
-                <span style={{ fontSize: 10, fontWeight: 700, color: s.color, background: `${s.color}15`, padding: '2px 7px', borderRadius: 6 }}>{s.trend}</span>
-              </div>
-              <div style={{ fontSize: 'clamp(26px,4vw,32px)', fontWeight: 900, color: s.color, lineHeight: 1, marginBottom: 3 }}>{s.value}</div>
-              <div style={{ fontSize: 11, color: '#718096', fontWeight: 500 }}>{s.label}</div>
+      <div className="ad-grid">
+        {/* ── Left column ── */}
+        <div className="ad-col">
+          {/* Analytics */}
+          <section style={{ ...card, flex: 1.4 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h2 style={title}>Alertes reçues</h2>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 999, background: C.primary, color: '#fff', fontSize: 12, fontWeight: 600 }}>
+                <Calendar size={13} /> 14 derniers jours
+              </span>
             </div>
-          ))}
-        </div>
+            <div className="ad-chart" style={{ flex: 1, minHeight: 0 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={daily} margin={{ top: 12, right: 10, left: 10, bottom: 0 }} barCategoryGap="22%">
+                  <XAxis dataKey="label" axisLine={false} tickLine={false} interval={1} tick={{ fontSize: 11, fill: C.inkMuted }} />
+                  <Tooltip cursor={{ fill: 'rgba(3,105,161,0.06)' }} formatter={(v) => [v, 'Alertes']}
+                    contentStyle={{ borderRadius: 10, border: `1px solid ${C.border}`, fontSize: 12 }} />
+                  <ReferenceLine y={avg} stroke={C.amber} strokeDasharray="6 5" strokeWidth={1.5} />
+                  <Bar dataKey="count" radius={[6, 6, 0, 0]} minPointSize={4}>
+                    {daily.map(d => (
+                      <Cell key={d.key} fill={d.count > 0 && d.count === maxDay ? C.primary : d.count >= avg && d.count > 0 ? '#7cb8d8' : C.barMuted} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
 
-        {/* Broadcasts to citizens */}
-        <BroadcastCenter />
-
-        {/* Charts row */}
-        <div className="grid-2-col">
-          {/* By type */}
-          <div className="card" style={{ padding: 'clamp(16px,3vw,24px)' }}>
-            <h3 style={{ fontSize: 14, fontWeight: 700, color: '#1a202c', marginBottom: 16 }}>Alertes par type</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([type, count]) => {
-                const max = Math.max(...Object.values(byType));
-                const pct = (count / max) * 100;
-                const colors: Record<string, string> = { medical: '#0096C7', fire: '#dd6b20', accident: '#d69e2e', violence: '#805ad5', flood: '#2b6cb0', other: '#718096' };
-                const color = colors[type] || '#718096';
+          {/* KPIs */}
+          <section style={card}>
+            <h2 style={{ ...title, marginBottom: 12 }}>Indicateurs</h2>
+            <div className="ad-kpis">
+              {kpis.map(k => {
+                const s = k.series;
+                const delta = s[s.length - 1].count - s[s.length - 2].count;
+                const up = delta >= 0;
                 return (
-                  <div key={type}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, fontSize: 12 }}>
-                      <span style={{ fontWeight: 600, color: '#4a5568' }}>{alertTypeIcons[type as AlertType]} {alertTypeLabels[type as AlertType]}</span>
-                      <span style={{ fontWeight: 700, color }}>{count}</span>
+                  <div key={k.label} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{ minWidth: 86 }}>
+                      <div style={{ fontSize: 22, fontWeight: 700, color: C.ink, lineHeight: 1.1 }}>{k.value}</div>
+                      <div style={{ fontSize: 12, color: C.inkMuted }}>{k.label}</div>
                     </div>
-                    <div style={{ height: 7, background: '#f0f0f0', borderRadius: 4, overflow: 'hidden' }}>
-                      <div style={{ height: '100%', width: `${pct}%`, background: color, borderRadius: 4, transition: 'width 0.5s ease' }} />
+                    <div style={{ flex: 1, height: 36, minWidth: 0 }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={s}>
+                          <Line type="monotone" dataKey="count" stroke={k.color} strokeWidth={2} dot={false} isAnimationActive={false} />
+                        </LineChart>
+                      </ResponsiveContainer>
                     </div>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, padding: '3px 8px', borderRadius: 999, fontSize: 11, fontWeight: 600, background: C.primarySoft, color: C.primary, flexShrink: 0 }}>
+                      {up ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}{Math.abs(delta)}
+                    </span>
                   </div>
                 );
               })}
             </div>
-          </div>
+          </section>
 
-          {/* Responders */}
-          <div className="card" style={{ padding: 'clamp(16px,3vw,24px)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ fontSize: 14, fontWeight: 700, color: '#1a202c' }}>Secouristes</h3>
-              <button onClick={() => navigate('/admin/users')} style={{ fontSize: 12, color: '#0077B6', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Gérer →</button>
+          {/* Rings */}
+          <section style={card}>
+            <h2 style={{ ...title, marginBottom: 12 }}>Performance</h2>
+            <div className="ad-rings">
+              <Ring value={pct(resolved.length, alerts.length)} color={C.green} label="Taux de résolution" sub={`${resolved.length} / ${alerts.length} alertes`} />
+              <Ring value={pct(handled.length, active.length)} color={C.primary} label="Prises en charge" sub={`${handled.length} / ${active.length} actives`} />
+              <Ring value={pct(critical.length, active.length)} color={C.red} label="Part critique" sub={`${critical.length} critiques`} />
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {MOCK_RESPONDERS.map(r => (
-                <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', background: '#f7fafc', borderRadius: 9 }}>
-                  <div style={{ width: 34, height: 34, borderRadius: '50%', background: r.status === 'active' ? '#f0fff4' : '#f7fafc', border: `2px solid ${r.status === 'active' ? '#48bb78' : '#e2e8f0'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700, color: r.status === 'active' ? '#2f855a' : '#a0aec0', flexShrink: 0 }}>
-                    {r.name[0]}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: '#1a202c', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</div>
-                    <div style={{ fontSize: 10, color: '#718096' }}>📍 {r.region}</div>
-                  </div>
-                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: r.active > 0 ? '#0096C7' : '#a0aec0' }}>{r.active} actif(s)</div>
-                    <div style={{ fontSize: 10, color: '#718096' }}>{r.resolved} résolus</div>
-                  </div>
-                  <div style={{ width: 8, height: 8, borderRadius: '50%', background: r.status === 'active' ? '#48bb78' : '#e2e8f0', flexShrink: 0 }} />
-                </div>
+          </section>
+        </div>
+
+        {/* ── Right column ── */}
+        <div className="ad-col">
+          {/* Overview with toggle */}
+          <section style={{ ...card, flex: 1.15 }}>
+            <h2 style={{ ...title, marginBottom: 12 }}>Vue d'ensemble</h2>
+            <div style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 999, background: C.bg, marginBottom: 12 }}>
+              {([['trend', 'Évolution'], ['types', 'Par type']] as const).map(([v, l]) => (
+                <button key={v} className="ad-tab" onClick={() => setRightTab(v)}
+                  style={{ background: rightTab === v ? C.primary : 'transparent', color: rightTab === v ? '#fff' : C.inkMuted, fontWeight: rightTab === v ? 600 : 500 }}>
+                  {l}
+                </button>
               ))}
             </div>
-          </div>
-        </div>
 
-        {/* Recent alerts */}
-        <div className="card" style={{ padding: 'clamp(16px,3vw,24px)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <h3 style={{ fontSize: 14, fontWeight: 700, color: '#1a202c' }}>⚡ Alertes récentes</h3>
-            <button onClick={() => navigate('/admin/alerts')} style={{ fontSize: 12, color: '#0096C7', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Voir toutes →</button>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {alerts.slice(0, 4).map(alert => (
-              <div key={alert.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1px solid #e2e8f0', borderRadius: 9, background: '#fafafa', flexWrap: 'wrap' }}>
-                <div style={{ width: 6, height: 6, borderRadius: '50%', background: priorityColors[alert.priority], flexShrink: 0 }} />
-                <span style={{ fontSize: 18, flexShrink: 0 }}>{alertTypeIcons[alert.type]}</span>
-                <div style={{ flex: 1, minWidth: 120 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#1a202c', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{alert.title}</div>
-                  <div style={{ fontSize: 11, color: '#718096' }}>{alert.citizen.firstName} • {timeAgo(alert.createdAt)}</div>
+            <div style={{ flex: 1, minHeight: 0, background: C.bg, borderRadius: 16, padding: 14, display: 'flex', flexDirection: 'column' }}>
+              {rightTab === 'trend' ? (
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', background: '#fff', borderRadius: 12, padding: '10px 6px', textAlign: 'center', marginBottom: 10 }}>
+                    {[[alerts.length, 'Total'], [today, "Aujourd'hui"], [critical.length, 'Critiques']].map(([v, l]) => (
+                      <div key={l as string}>
+                        <div style={{ fontSize: 19, fontWeight: 700, color: C.ink }}>{v}</div>
+                        <div style={{ fontSize: 11, color: C.inkMuted }}>{l}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="ad-chart" style={{ flex: 1, minHeight: 90 }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={week} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+                        <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: C.inkMuted }} />
+                        <Tooltip formatter={(v) => [v, 'Alertes']} contentStyle={{ borderRadius: 10, border: `1px solid ${C.border}`, fontSize: 12 }} />
+                        <Line type="monotone" dataKey="count" stroke={C.primary} strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, overflow: 'auto' }}>
+                  {byType.length === 0 && <div style={{ fontSize: 13, color: C.inkMuted }}>Aucune alerte.</div>}
+                  {byType.map(([type, count]) => {
+                    const color = alertTypeColors[type as AlertType] || C.inkMuted;
+                    return (
+                      <div key={type}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
+                          <span style={{ color: C.ink, fontWeight: 500 }}>{alertTypeLabels[type as AlertType]}</span>
+                          <span style={{ color: C.ink, fontWeight: 700 }}>{count}</span>
+                        </div>
+                        <div style={{ height: 7, background: '#fff', borderRadius: 4, overflow: 'hidden' }}>
+                          <div style={{ height: '100%', width: `${(count / maxType) * 100}%`, background: color, borderRadius: 4, transition: 'width .5s ease' }} />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-                <StatusBadge status={alert.status} />
+              )}
+            </div>
+          </section>
+
+          {/* Recent alerts / responders */}
+          <section style={{ ...card, flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+              <div style={{ display: 'flex', gap: 18 }}>
+                {([['alerts', 'Alertes récentes'], ['responders', 'Secouristes']] as const).map(([v, l]) => (
+                  <button key={v} onClick={() => setListTab(v)}
+                    style={{ padding: '0 0 6px', border: 'none', background: 'none', cursor: 'pointer', fontSize: 14, fontWeight: listTab === v ? 700 : 500, color: listTab === v ? C.ink : C.inkFaint, borderBottom: `2px solid ${listTab === v ? C.primary : 'transparent'}` }}>
+                    {l}
+                  </button>
+                ))}
               </div>
-            ))}
-          </div>
+              <button style={linkBtn} onClick={() => navigate(listTab === 'alerts' ? '/admin/alerts' : '/admin/users')}>
+                Voir tout <ChevronRight size={14} />
+              </button>
+            </div>
+
+            <div style={{ overflowX: 'hidden', overflowY: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {listTab === 'alerts' ? (
+                recent.length === 0
+                  ? <div style={{ fontSize: 13, color: C.inkMuted, padding: '8px 0' }}>Aucun résultat.</div>
+                  : recent.map(a => (
+                    <div key={a.id} className="ad-item">
+                      <span className="ad-ellipsis" style={{ flex: 1, fontSize: 13, color: C.ink }}>{a.title}</span>
+                      <span style={{ fontSize: 12, color: statusColors[a.status], flexShrink: 0 }}>{statusLabels[a.status]}</span>
+                    </div>
+                  ))
+              ) : (
+                MOCK_RESPONDERS.map(r => (
+                  <div key={r.id} className="ad-item">
+                    <span style={{ width: 30, height: 30, borderRadius: '50%', background: C.primarySoft, color: C.primary, fontSize: 12, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      {r.name[0]}
+                    </span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="ad-ellipsis" style={{ fontSize: 13, color: C.ink }}>{r.name}</div>
+                      <div style={{ fontSize: 11.5, color: C.inkMuted }}>{r.region}</div>
+                    </div>
+                    <span style={{ fontSize: 12, color: r.active ? C.primary : C.inkFaint, flexShrink: 0 }}>
+                      {r.active ? `${r.active} en cours` : 'Disponible'}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
         </div>
       </div>
-    </PageLayout>
+
+      <Modal isOpen={broadcastOpen} onClose={() => setBroadcastOpen(false)} title="Annonces aux citoyens" size="lg">
+        <BroadcastCenter />
+      </Modal>
+    </>
   );
 }

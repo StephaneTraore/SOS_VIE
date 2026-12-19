@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import PageLayout from '../../components/layout/PageLayout';
+import { Plus, Pencil, Trash2, SearchX, Loader2, LocateFixed, Hospital, Shield, Flame, Building2 } from 'lucide-react';
+import { DashboardTopbar, DASH } from '../../components/layout/DashboardLayout';
 import Modal from '../../components/common/Modal';
 import GoogleMap, { MapMarker } from '../../components/common/GoogleMap';
 import { Facility } from '../../types';
@@ -11,10 +12,12 @@ type FacType = 'hospital' | 'police' | 'fire';
 
 const CONAKRY = { lat: 9.5370, lng: -13.6773 };
 
-const typeConfig: Record<FacType, { icon: string; color: string; light: string; label: string; plural: string }> = {
-  hospital: { icon: '🏥', color: '#2f855a', light: '#f0fff4', label: 'Hôpital', plural: 'Hôpitaux & cliniques' },
-  police:   { icon: '🚔', color: '#2b4694', light: '#ebf0ff', label: 'Police',  plural: 'Postes de police' },
-  fire:     { icon: '🚒', color: '#c05621', light: '#fffaf0', label: 'Pompiers', plural: 'Garnisons de pompiers' },
+const C = { ...DASH, green: '#16a34a', greenSoft: '#dcfce7', red: '#dc2626', redSoft: '#fee2e2' };
+
+const typeConfig: Record<FacType, { pin: string; Icon: React.ElementType; color: string; light: string; label: string; plural: string }> = {
+  hospital: { pin: 'H', Icon: Hospital, color: '#047857', light: '#d1fae5', label: 'Hôpital', plural: 'Hôpitaux & cliniques' },
+  police:   { pin: 'P', Icon: Shield,   color: '#1e40af', light: '#dbeafe', label: 'Police',  plural: 'Postes de police' },
+  fire:     { pin: 'SP', Icon: Flame,   color: '#b91c1c', light: '#fee2e2', label: 'Pompiers', plural: 'Garnisons de pompiers' },
 };
 
 type FormState = {
@@ -65,12 +68,10 @@ export default function AdminFacilitiesPage() {
     [facilities, filterType, search]
   );
 
-  const stats = {
-    total: facilities.length,
-    hospital: facilities.filter(f => f.type === 'hospital').length,
-    police: facilities.filter(f => f.type === 'police').length,
-    fire: facilities.filter(f => f.type === 'fire').length,
-  };
+  const countFor = (t: 'all' | FacType) => facilities
+    .filter(f => t === 'all' || f.type === t)
+    .filter(f => !search || `${f.name} ${f.address} ${f.city}`.toLowerCase().includes(search.toLowerCase())).length;
+  const closeForm = () => { setShowForm(false); setForm(emptyForm); };
 
   const openCreate = () => {
     setForm({ ...emptyForm, lat: CONAKRY.lat, lng: CONAKRY.lng });
@@ -146,7 +147,7 @@ export default function AdminFacilitiesPage() {
     {
       id: 'new-pin',
       lat: form.lat, lng: form.lng,
-      icon: typeConfig[form.type].icon,
+      icon: typeConfig[form.type].pin,
       color: typeConfig[form.type].color,
       title: form.name || 'Nouvel établissement',
       size: 'lg',
@@ -156,219 +157,236 @@ export default function AdminFacilitiesPage() {
   const overviewMarkers: MapMarker[] = useMemo(() => filtered.map(f => ({
     id: f.id,
     lat: f.lat, lng: f.lng,
-    icon: typeConfig[f.type].icon,
+    icon: typeConfig[f.type].pin,
     color: typeConfig[f.type].color,
     title: f.name,
     popup: (
       <div style={{ minWidth: 180, maxWidth: 240, padding: '2px 4px 4px' }}>
         <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', marginBottom: 4 }}>{f.name}</div>
-        <div style={{ fontSize: 11, color: '#475569', marginBottom: 4 }}>📍 {f.address}</div>
-        {f.phone && <div style={{ fontSize: 11, color: typeConfig[f.type].color, fontWeight: 700 }}>📞 {f.phone}</div>}
+        <div style={{ fontSize: 11, color: '#475569', marginBottom: 4 }}>{f.address}</div>
+        {f.phone && <div style={{ fontSize: 11, color: typeConfig[f.type].color, fontWeight: 700 }}>{f.phone}</div>}
       </div>
     ),
   })), [filtered]);
 
   return (
-    <PageLayout>
-      <div className="page-enter">
-        {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
-          <div>
-            <h1 style={{ fontSize: 'clamp(18px,4vw,24px)', fontWeight: 800, color: '#1a202c', marginBottom: 2 }}>Établissements 🏢</h1>
-            <p style={{ color: '#718096', fontSize: 13 }}>
-              {facilities.length} établissement(s) sur la carte
-            </p>
-          </div>
-          <button onClick={openCreate}
-            style={{ padding: '9px 18px', background: 'linear-gradient(135deg,#0096C7,#0077B6)', border: 'none', borderRadius: 10, color: 'white', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-            + Nouvel établissement
-          </button>
-        </div>
+    <>
+      <DashboardTopbar
+      search={search}
+      onSearch={setSearch}
+      actions={
+        <button onClick={openCreate}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 14px', borderRadius: 999, border: '1.5px dashed rgba(255,255,255,0.7)', background: 'transparent', color: '#fff', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
+          <Plus size={15} /> Établissement
+        </button>
+      }
+      placeholder="Rechercher un établissement…"
+      />
+      <style>{`
+        .af-wrap { height:100%; display:flex; flex-direction:column; gap:14px; min-height:0; }
+        .af-body { flex:1; min-height:0; display:grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap:14px; }
+        .af-card { background:#fff; border-radius:20px; }
+        .af-chip { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; border:none; font-size:12.5px; cursor:pointer; white-space:nowrap; flex-shrink:0; transition: background-color .15s ease, color .15s ease; }
+        .af-count { font-size:11px; padding:1px 7px; border-radius:999px; }
+        .af-primary { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:11px 20px; border-radius:999px; border:none; background:${C.primary}; color:#fff; font-size:13.5px; font-weight:600; cursor:pointer; white-space:nowrap; transition: background-color .15s ease; }
+        .af-primary:hover:not(:disabled) { background:${C.primaryHover}; }
+        .af-primary:disabled { opacity:.7; cursor:not-allowed; }
+        .af-ghost { padding:11px 20px; border-radius:999px; border:1px solid ${C.border}; background:#fff; color:${C.ink}; font-size:13.5px; font-weight:600; cursor:pointer; }
 
-        {/* Stats */}
-        <div className="grid-4" style={{ marginBottom: 18 }}>
-          {[
-            { label: 'Total', value: stats.total, icon: '🏢', color: '#4a5568' },
-            { label: 'Hôpitaux', value: stats.hospital, icon: '🏥', color: typeConfig.hospital.color },
-            { label: 'Police', value: stats.police, icon: '🚔', color: typeConfig.police.color },
-            { label: 'Pompiers', value: stats.fire, icon: '🚒', color: typeConfig.fire.color },
-          ].map(s => (
-            <div key={s.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 11, padding: 'clamp(10px,2vw,14px)', textAlign: 'center' }}>
-              <div style={{ fontSize: 20 }}>{s.icon}</div>
-              <div style={{ fontSize: 'clamp(18px,3vw,22px)', fontWeight: 800, color: s.color }}>{s.value}</div>
-              <div style={{ fontSize: 10, color: '#a0aec0', fontWeight: 500 }}>{s.label}</div>
+        .af-table { width:100%; border-collapse:separate; border-spacing:0; }
+        .af-table th { position:sticky; top:0; z-index:1; background:#fff; padding:14px 16px; text-align:left; font-size:11.5px; font-weight:600; color:${C.inkFaint}; white-space:nowrap; border-bottom:1px solid ${C.border}; }
+        .af-table td { padding:12px 16px; font-size:13px; color:${C.ink}; border-bottom:1px solid ${C.border}; vertical-align:middle; }
+        .af-table tbody tr { cursor:pointer; transition: background-color .12s ease; }
+        .af-table tbody tr:hover { background:${C.bg}; }
+        .af-icon-btn { width:32px; height:32px; border-radius:10px; border:none; background:transparent; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; transition: background-color .15s ease; }
+        .af-icon-btn.is-primary { color:${C.primary}; }
+        .af-icon-btn.is-primary:hover { background:${C.primarySoft}; }
+        .af-icon-btn.is-red { color:${C.red}; }
+        .af-icon-btn.is-red:hover { background:${C.redSoft}; }
+        .af-icon-btn.is-green { color:${C.green}; }
+        .af-icon-btn.is-green:hover { background:${C.greenSoft}; }
+        .af-ellipsis { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+        .af-label { font-size:12px; font-weight:600; color:${C.inkMuted}; display:block; margin-bottom:6px; }
+        .af-input { width:100%; box-sizing:border-box; padding:11px 16px; border-radius:12px; border:1.5px solid ${C.border}; background:#fff; font-size:13.5px; color:${C.ink}; outline:none; transition: border-color .15s ease; }
+        .af-input:focus { border-color:${C.primary}; }
+        .af-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+        @keyframes afSpin { to { transform:rotate(360deg); } }
+
+        @media (max-width: 1024px) {
+          .af-wrap { height:auto; }
+          .af-body { grid-template-columns:minmax(0, 1fr); }
+          .af-map { height:320px; order:-1; }
+        }
+        @media (max-width: 520px) {
+          .af-grid-2 { grid-template-columns:1fr; }
+        }
+      `}</style>
+
+      <div className="af-wrap">
+        {/* Header + type filters */}
+        <div className="af-card" style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <h1 style={{ fontSize: 20, fontWeight: 700, color: C.ink, margin: 0 }}>Établissements</h1>
+              <div style={{ fontSize: 13, color: C.inkMuted }}>{facilities.length} établissement{facilities.length > 1 ? 's' : ''} sur la carte</div>
             </div>
-          ))}
-        </div>
-
-        {/* Overview map */}
-        <div className="card" style={{ padding: 0, marginBottom: 18, overflow: 'hidden', height: 'clamp(260px, 40vh, 420px)' }}>
-          <GoogleMap
-            center={mapCenter}
-            zoom={12}
-            markers={overviewMarkers}
-            style={{ borderRadius: 0, height: '100%' }}
-          />
-        </div>
-
-        {/* Filters */}
-        <div className="card" style={{ padding: '12px 16px', marginBottom: 14, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <div style={{ position: 'relative', flex: 1, minWidth: 180 }}>
-            <span style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)' }}>🔍</span>
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Rechercher un établissement..."
-              style={{ width: '100%', padding: '8px 12px 8px 34px', border: '1.5px solid #e2e8f0', borderRadius: 8, fontSize: 13, outline: 'none' }} />
+            <button className="af-primary" onClick={openCreate}>
+              <Plus size={17} /> Nouvel établissement
+            </button>
           </div>
-          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-            {(['all', 'hospital', 'police', 'fire'] as const).map(t => (
-              <button key={t} onClick={() => setFilterType(t)}
-                style={{ padding: '6px 12px', border: `1.5px solid ${filterType === t ? '#0096C7' : '#e2e8f0'}`, borderRadius: 7, background: filterType === t ? '#e0f7fa' : '#fff', color: filterType === t ? '#0096C7' : '#718096', fontSize: 12, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                {t === 'all' ? 'Tous' : `${typeConfig[t].icon} ${typeConfig[t].label}`}
-              </button>
-            ))}
+
+          <div style={{ display: 'flex', gap: 6, overflowX: 'auto' }}>
+            {(['all', 'hospital', 'police', 'fire'] as const).map(t => {
+              const on = filterType === t;
+              const Icon = t === 'all' ? Building2 : typeConfig[t].Icon;
+              return (
+                <button key={t} className="af-chip" onClick={() => setFilterType(t)}
+                  style={{ background: on ? C.primary : C.bg, color: on ? '#fff' : C.inkMuted, fontWeight: on ? 600 : 500 }}>
+                  <Icon size={14} />
+                  {t === 'all' ? 'Tous' : typeConfig[t].label}
+                  <span className="af-count" style={{ background: on ? 'rgba(255,255,255,0.2)' : '#fff', color: on ? '#fff' : C.inkMuted }}>{countFor(t)}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Table */}
-        <div className="card responsive-table" style={{ overflow: 'hidden' }}>
-          {loading ? (
-            <div style={{ textAlign: 'center', padding: '40px', color: '#a0aec0' }}>
-              <div style={{ fontSize: 28, marginBottom: 8 }}>⏳</div>
-              <p style={{ fontSize: 14 }}>Chargement...</p>
+        <div className="af-body">
+          {/* Table */}
+          <div className="af-card" style={{ minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+              {loading ? (
+                <div style={{ textAlign: 'center', padding: 48, color: C.inkFaint }}>
+                  <Loader2 size={28} style={{ animation: 'afSpin 1s linear infinite', marginBottom: 8 }} />
+                  <p style={{ fontSize: 14, margin: 0 }}>Chargement…</p>
+                </div>
+              ) : (
+                <table className="af-table m-cards">
+                  <thead>
+                    <tr>{['Établissement', 'Type', 'Téléphone', 'Statut', ''].map(h => <th key={h}>{h}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map(f => {
+                      const cfg = typeConfig[f.type];
+                      return (
+                        <tr key={f.id} onClick={() => setMapCenter({ lat: f.lat, lng: f.lng })} title="Centrer la carte sur cet établissement">
+                          <td style={{ maxWidth: 260 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <div style={{ width: 34, height: 34, borderRadius: 10, background: cfg.light, color: cfg.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                <cfg.Icon size={16} />
+                              </div>
+                              <div style={{ minWidth: 0 }}>
+                                <div className="af-ellipsis" style={{ fontWeight: 600 }}>{f.name}</div>
+                                <div className="af-ellipsis" style={{ fontSize: 12, color: C.inkFaint }}>{f.address}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td style={{ whiteSpace: 'nowrap', color: cfg.color, fontWeight: 600, fontSize: 12.5 }}>{cfg.label}</td>
+                          <td style={{ whiteSpace: 'nowrap', color: C.inkMuted }}>{f.phone || '—'}</td>
+                          <td>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: f.isActive ? C.green : C.inkFaint, whiteSpace: 'nowrap' }}>
+                              <span style={{ width: 7, height: 7, borderRadius: '50%', background: f.isActive ? C.green : C.border }} />
+                              {f.isActive ? 'Actif' : 'Inactif'}
+                            </span>
+                          </td>
+                          <td onClick={e => e.stopPropagation()}>
+                            <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                              <button className="af-icon-btn is-primary" title="Modifier" aria-label="Modifier" onClick={() => openEdit(f)}>
+                                <Pencil size={14} />
+                              </button>
+                              <button className="af-icon-btn is-red" title="Supprimer" aria-label="Supprimer" onClick={() => setDeleting(f)}>
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+              {!loading && filtered.length === 0 && (
+                <div style={{ textAlign: 'center', padding: '48px 20px', color: C.inkFaint }}>
+                  <SearchX size={34} style={{ marginBottom: 10 }} />
+                  <p style={{ fontSize: 14, margin: 0 }}>Aucun établissement trouvé</p>
+                </div>
+              )}
             </div>
-          ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ background: '#f7fafc', borderBottom: '1px solid #e2e8f0' }}>
-                  {['Nom', 'Type', 'Adresse', 'Téléphone', 'Coordonnées', 'Statut', 'Actions'].map(h => (
-                    <th key={h} style={{ padding: '11px 14px', textAlign: 'left', fontSize: 10, fontWeight: 700, color: '#a0aec0', letterSpacing: 0.5, whiteSpace: 'nowrap' }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((f, i) => {
-                  const cfg = typeConfig[f.type];
-                  return (
-                    <tr key={f.id} style={{ borderBottom: '1px solid #f0f0f0', background: i % 2 === 0 ? '#fff' : '#fafafa' }}>
-                      <td data-label="Nom" style={{ padding: '11px 14px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                          <div style={{ width: 32, height: 32, borderRadius: 9, background: cfg.light, border: `1.5px solid ${cfg.color}40`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, flexShrink: 0 }}>{cfg.icon}</div>
-                          <span style={{ fontSize: 13, fontWeight: 700, color: '#1a202c' }}>{f.name}</span>
-                        </div>
-                      </td>
-                      <td data-label="Type" style={{ padding: '11px 14px' }}>
-                        <span style={{ padding: '3px 9px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: cfg.light, color: cfg.color, whiteSpace: 'nowrap' }}>
-                          {cfg.label}
-                        </span>
-                      </td>
-                      <td data-label="Adresse" style={{ padding: '11px 14px', fontSize: 12, color: '#4a5568' }}>{f.address}</td>
-                      <td data-label="Téléphone" style={{ padding: '11px 14px', fontSize: 12, color: '#4a5568', whiteSpace: 'nowrap' }}>{f.phone || '—'}</td>
-                      <td data-label="Coordonnées" style={{ padding: '11px 14px', fontSize: 11, color: '#718096', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
-                        {f.lat.toFixed(5)}, {f.lng.toFixed(5)}
-                      </td>
-                      <td data-label="Statut" style={{ padding: '11px 14px' }}>
-                        <span style={{ padding: '3px 9px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: f.isActive ? '#f0fff4' : '#f7fafc', color: f.isActive ? '#2f855a' : '#a0aec0', whiteSpace: 'nowrap' }}>
-                          {f.isActive ? '● Actif' : '○ Inactif'}
-                        </span>
-                      </td>
-                      <td data-label="Actions" style={{ padding: '11px 14px' }}>
-                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                          <button onClick={() => openEdit(f)} style={{ padding: '5px 9px', background: '#e0f7fa', border: 'none', borderRadius: 6, color: '#0077B6', fontSize: 11, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>Modifier</button>
-                          <button onClick={() => setDeleting(f)} style={{ padding: '5px 9px', background: '#fff5f5', border: 'none', borderRadius: 6, color: '#c53030', fontSize: 11, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>Supprimer</button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-          {!loading && filtered.length === 0 && (
-            <div style={{ textAlign: 'center', padding: '40px', color: '#a0aec0' }}>
-              <div style={{ fontSize: 36, marginBottom: 8 }}>🔍</div>
-              <p style={{ fontSize: 14 }}>Aucun établissement trouvé</p>
-            </div>
-          )}
+          </div>
+
+          {/* Map */}
+          <div className="af-card af-map" style={{ overflow: 'hidden', minHeight: 0 }}>
+            <GoogleMap center={mapCenter} zoom={12} markers={overviewMarkers} style={{ borderRadius: 0, height: '100%' }} />
+          </div>
         </div>
       </div>
 
       {/* Create/Edit modal */}
       <Modal
         isOpen={showForm}
-        onClose={() => { setShowForm(false); setForm(emptyForm); }}
+        onClose={closeForm}
         title={form.id ? `Modifier — ${form.name || 'Établissement'}` : 'Nouvel établissement'}
         size="xl"
         footer={(
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <button onClick={handleSubmit} disabled={submitting}
-              style={{ flex: 1, minWidth: 180, padding: '12px', background: submitting ? '#cbd5e0' : 'linear-gradient(135deg,#0096C7,#0077B6)', border: 'none', borderRadius: 10, color: 'white', fontSize: 13, fontWeight: 700, cursor: submitting ? 'not-allowed' : 'pointer' }}>
-              {submitting ? 'Enregistrement...' : form.id ? 'Enregistrer les modifications' : 'Créer l\'établissement'}
+            <button className="af-primary" onClick={handleSubmit} disabled={submitting} style={{ flex: 1, minWidth: 180 }}>
+              {submitting ? 'Enregistrement…' : form.id ? 'Enregistrer' : "Créer l'établissement"}
             </button>
-            <button onClick={() => { setShowForm(false); setForm(emptyForm); }}
-              style={{ padding: '12px 18px', background: '#f7fafc', border: '1px solid #e2e8f0', borderRadius: 10, color: '#4a5568', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
-              Annuler
-            </button>
+            <button className="af-ghost" onClick={closeForm}>Annuler</button>
           </div>
         )}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Type selector */}
           <div>
-            <label style={{ fontSize: 12, fontWeight: 700, color: '#4a5568', display: 'block', marginBottom: 6 }}>Type d'établissement *</label>
+            <label className="af-label">Type d'établissement *</label>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {(['hospital', 'police', 'fire'] as FacType[]).map(t => {
                 const cfg = typeConfig[t];
                 const active = form.type === t;
                 return (
-                  <button key={t} onClick={() => setForm(p => ({ ...p, type: t }))}
-                    style={{ flex: 1, minWidth: 120, padding: '11px 12px', border: `2px solid ${active ? cfg.color : '#e2e8f0'}`, borderRadius: 10, background: active ? cfg.light : '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 700, color: active ? cfg.color : '#4a5568', display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
-                    <span style={{ fontSize: 18 }}>{cfg.icon}</span> {cfg.label}
+                  <button key={t} type="button" onClick={() => setForm(p => ({ ...p, type: t }))}
+                    style={{ flex: 1, minWidth: 120, padding: '11px 12px', border: `1.5px solid ${active ? cfg.color : C.border}`, borderRadius: 999, background: active ? cfg.light : '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600, color: active ? cfg.color : C.inkMuted, display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
+                    <cfg.Icon size={16} /> {cfg.label}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          <div className="grid-2" style={{ gap: 10 }}>
+          <div className="af-grid-2">
             <div>
-              <label style={{ fontSize: 12, fontWeight: 700, color: '#4a5568', display: 'block', marginBottom: 4 }}>Nom *</label>
-              <input value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
-                placeholder="Hôpital National Donka"
-                style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 8, fontSize: 13, outline: 'none', boxSizing: 'border-box' }} />
+              <label className="af-label">Nom *</label>
+              <input className="af-input" value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} placeholder="Hôpital National Donka" />
             </div>
             <div>
-              <label style={{ fontSize: 12, fontWeight: 700, color: '#4a5568', display: 'block', marginBottom: 4 }}>Téléphone</label>
-              <input value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))}
-                placeholder="+224 6xx xx xx xx"
-                style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 8, fontSize: 13, outline: 'none', boxSizing: 'border-box' }} />
+              <label className="af-label">Téléphone</label>
+              <input className="af-input" value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} placeholder="+224 6xx xx xx xx" />
             </div>
           </div>
 
-          <div className="grid-2" style={{ gap: 10 }}>
+          <div className="af-grid-2">
             <div>
-              <label style={{ fontSize: 12, fontWeight: 700, color: '#4a5568', display: 'block', marginBottom: 4 }}>Adresse *</label>
-              <input value={form.address} onChange={e => setForm(p => ({ ...p, address: e.target.value }))}
-                placeholder="Commune de Dixinn, Conakry"
-                style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 8, fontSize: 13, outline: 'none', boxSizing: 'border-box' }} />
+              <label className="af-label">Adresse *</label>
+              <input className="af-input" value={form.address} onChange={e => setForm(p => ({ ...p, address: e.target.value }))} placeholder="Commune de Dixinn, Conakry" />
             </div>
             <div>
-              <label style={{ fontSize: 12, fontWeight: 700, color: '#4a5568', display: 'block', marginBottom: 4 }}>Ville</label>
-              <input value={form.city} onChange={e => setForm(p => ({ ...p, city: e.target.value }))}
-                style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 8, fontSize: 13, outline: 'none', boxSizing: 'border-box' }} />
+              <label className="af-label">Ville</label>
+              <input className="af-input" value={form.city} onChange={e => setForm(p => ({ ...p, city: e.target.value }))} />
             </div>
           </div>
 
-          {/* GPS map picker */}
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 8 }}>
-              <label style={{ fontSize: 12, fontWeight: 700, color: '#4a5568' }}>
-                Coordonnées GPS * <span style={{ fontWeight: 400, color: '#a0aec0' }}>— cliquez sur la carte</span>
+              <label className="af-label" style={{ margin: 0 }}>
+                Coordonnées GPS * <span style={{ fontWeight: 400, color: C.inkFaint }}>— cliquez sur la carte</span>
               </label>
               <button type="button" onClick={useMyPosition}
-                style={{ fontSize: 11, fontWeight: 700, color: '#0077B6', background: '#e0f7fa', border: 'none', borderRadius: 7, padding: '5px 10px', cursor: 'pointer' }}>
-                📍 Utiliser ma position
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: C.primary, background: C.primarySoft, border: 'none', borderRadius: 999, padding: '6px 12px', cursor: 'pointer' }}>
+                <LocateFixed size={14} /> Utiliser ma position
               </button>
             </div>
-            <div style={{ height: 'clamp(180px, 32vh, 320px)', borderRadius: 10, overflow: 'hidden', border: '1.5px solid #e2e8f0' }}>
+            <div style={{ height: 'clamp(180px, 32vh, 320px)', borderRadius: 14, overflow: 'hidden', border: `1.5px solid ${C.border}` }}>
               <GoogleMap
                 center={mapCenter}
                 zoom={14}
@@ -377,54 +395,47 @@ export default function AdminFacilitiesPage() {
                 style={{ borderRadius: 0, height: '100%' }}
               />
             </div>
-            <div className="grid-2" style={{ gap: 10, marginTop: 10 }}>
+            <div className="af-grid-2" style={{ marginTop: 10 }}>
               <div>
-                <label style={{ fontSize: 11, fontWeight: 600, color: '#718096', display: 'block', marginBottom: 3 }}>Latitude</label>
-                <input type="number" step="0.00001" value={form.lat}
-                  onChange={e => setForm(p => ({ ...p, lat: parseFloat(e.target.value) }))}
-                  style={{ width: '100%', padding: '8px 10px', border: '1.5px solid #e2e8f0', borderRadius: 7, fontSize: 12, fontFamily: 'monospace', outline: 'none', boxSizing: 'border-box' }} />
+                <label className="af-label">Latitude</label>
+                <input className="af-input" type="number" step="0.00001" value={form.lat} style={{ fontFamily: 'monospace' }}
+                  onChange={e => setForm(p => ({ ...p, lat: parseFloat(e.target.value) }))} />
               </div>
               <div>
-                <label style={{ fontSize: 11, fontWeight: 600, color: '#718096', display: 'block', marginBottom: 3 }}>Longitude</label>
-                <input type="number" step="0.00001" value={form.lng}
-                  onChange={e => setForm(p => ({ ...p, lng: parseFloat(e.target.value) }))}
-                  style={{ width: '100%', padding: '8px 10px', border: '1.5px solid #e2e8f0', borderRadius: 7, fontSize: 12, fontFamily: 'monospace', outline: 'none', boxSizing: 'border-box' }} />
+                <label className="af-label">Longitude</label>
+                <input className="af-input" type="number" step="0.00001" value={form.lng} style={{ fontFamily: 'monospace' }}
+                  onChange={e => setForm(p => ({ ...p, lng: parseFloat(e.target.value) }))} />
               </div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', background: '#f7fafc', borderRadius: 9, border: '1px solid #e2e8f0' }}>
+          <label htmlFor="isActive" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', background: C.bg, borderRadius: 12, cursor: 'pointer' }}>
             <input type="checkbox" id="isActive" checked={form.isActive}
               onChange={e => setForm(p => ({ ...p, isActive: e.target.checked }))}
-              style={{ width: 16, height: 16, cursor: 'pointer' }} />
-            <label htmlFor="isActive" style={{ fontSize: 13, color: '#2d3748', cursor: 'pointer', fontWeight: 600 }}>
-              Établissement actif (visible sur la carte citoyen)
-            </label>
-          </div>
+              style={{ width: 16, height: 16, accentColor: C.primary, cursor: 'pointer' }} />
+            <span style={{ fontSize: 13.5, color: C.ink, fontWeight: 500 }}>Établissement actif (visible sur la carte citoyen)</span>
+          </label>
         </div>
       </Modal>
 
       {/* Delete confirmation */}
       <Modal isOpen={!!deleting} onClose={() => setDeleting(null)} title="Supprimer l'établissement" size="sm">
         {deleting && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <p style={{ fontSize: 14, color: '#2d3748', lineHeight: 1.6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <p style={{ fontSize: 14, color: C.ink, lineHeight: 1.6, margin: 0 }}>
               Voulez-vous vraiment supprimer <strong>{deleting.name}</strong> ?
               Cet établissement ne sera plus visible sur la carte des citoyens.
             </p>
             <div style={{ display: 'flex', gap: 10 }}>
               <button onClick={handleDelete}
-                style={{ flex: 1, padding: '11px', background: '#c53030', border: 'none', borderRadius: 10, color: 'white', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-                Supprimer
+                style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 11, background: C.red, border: 'none', borderRadius: 999, color: '#fff', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>
+                <Trash2 size={15} /> Supprimer
               </button>
-              <button onClick={() => setDeleting(null)}
-                style={{ padding: '11px 18px', background: '#f7fafc', border: '1px solid #e2e8f0', borderRadius: 10, color: '#4a5568', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
-                Annuler
-              </button>
+              <button className="af-ghost" onClick={() => setDeleting(null)}>Annuler</button>
             </div>
           </div>
         )}
       </Modal>
-    </PageLayout>
+    </>
   );
 }

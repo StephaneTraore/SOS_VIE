@@ -24,9 +24,11 @@ api.interceptors.response.use(
     }
 
     let message: string;
-    if (data && typeof data === 'object' && typeof data.message === 'string' && data.message.trim()) {
+    // A 5xx message is technical: the user gets the generic one below instead
+    const readable = !status || status < 500;
+    if (readable && data && typeof data === 'object' && typeof data.message === 'string' && data.message.trim()) {
       message = data.message;
-    } else if (data && typeof data === 'object' && Array.isArray((data as any).errors) && (data as any).errors[0]?.msg) {
+    } else if (readable && data && typeof data === 'object' && Array.isArray((data as any).errors) && (data as any).errors[0]?.msg) {
       message = (data as any).errors[0].msg;
     } else if (!err.response) {
       message = err.code === 'ECONNABORTED'

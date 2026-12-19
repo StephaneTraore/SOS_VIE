@@ -1,4 +1,5 @@
 import React from 'react';
+import { TriangleAlert } from 'lucide-react';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -82,7 +83,7 @@ export default function Input({ label, error, icon, hint, className = '', ...pro
             fontWeight: 600,
           }}
         >
-          ⚠ {error}
+          <TriangleAlert size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />{error}
         </p>
       )}
     </div>
@@ -147,7 +148,7 @@ export function Select({ label, error, options, icon, className = '', ...props }
         </select>
       </div>
       {error && (
-        <p style={{ fontSize: 12, color: '#ef4444', fontWeight: 600 }}>⚠ {error}</p>
+        <p style={{ fontSize: 12, color: '#ef4444', fontWeight: 600 }}><TriangleAlert size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />{error}</p>
       )}
     </div>
   );
@@ -190,7 +191,7 @@ export function TextArea({ label, error, ...props }: TextAreaProps) {
         }}
       />
       {error && (
-        <p style={{ fontSize: 12, color: '#ef4444', fontWeight: 600 }}>⚠ {error}</p>
+        <p style={{ fontSize: 12, color: '#ef4444', fontWeight: 600 }}><TriangleAlert size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />{error}</p>
       )}
     </div>
   );

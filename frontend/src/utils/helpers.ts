@@ -1,4 +1,4 @@
-import { AlertType, AlertStatus, AlertPriority } from '../types';
+import { AlertType, AlertStatus, AlertPriority, Location } from '../types';
 
 export const alertTypeLabels: Record<AlertType, string> = {
   medical: 'Urgence Médicale',
@@ -7,15 +7,6 @@ export const alertTypeLabels: Record<AlertType, string> = {
   violence: 'Violence',
   flood: 'Inondation',
   other: 'Autre',
-};
-
-export const alertTypeIcons: Record<AlertType, string> = {
-  medical: '🏥',
-  fire: '🔥',
-  accident: '🚗',
-  violence: '⚠️',
-  flood: '🌊',
-  other: '🆘',
 };
 
 export const alertTypeColors: Record<AlertType, string> = {
@@ -75,3 +66,7 @@ export function timeAgo(dateStr: string): string {
   const days = Math.floor(hrs / 24);
   return `il y a ${days}j`;
 }
+
+/** Exact position of an alert, or null when it is unknown. */
+export const getCoords = (l: Pick<Location, 'lat' | 'lng'>): { lat: number; lng: number } | null =>
+  l.lat != null && l.lng != null ? { lat: l.lat, lng: l.lng } : null;
